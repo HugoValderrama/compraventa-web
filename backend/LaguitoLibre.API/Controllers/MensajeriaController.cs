@@ -44,55 +44,27 @@ public class MensajeriaController : ControllerBase
         if (string.IsNullOrEmpty(run))
             return Unauthorized(new { mensaje = "No se pudo identificar el RUN del usuario en el token." });
 
-        // Ventas donde el usuario participa como cliente (Compra o Adquiere), como emprendedor (Producto o Servicio) o ya tiene mensajes en Interactua
         var ventas = await _context.Venta
-            .Include(v => v.Compra)
-                .ThenInclude(c => c.Cliente)
-                    .ThenInclude(cl => cl.Usuario)
-            .Include(v => v.Compra)
-                .ThenInclude(c => c.Producto)
-                    .ThenInclude(p => p.Emprendedor)
-                        .ThenInclude(e => e.Usuario)
-            .Include(v => v.Compra)
-                .ThenInclude(c => c.Producto)
-                    .ThenInclude(p => p.Emprendedor)
-                        .ThenInclude(e => e.Empresa)
-            .Include(v => v.Adquiere)
-                .ThenInclude(a => a.Cliente)
-                    .ThenInclude(cl => cl.Usuario)
-            .Include(v => v.Adquiere)
-                .ThenInclude(a => a.Servicio)
-                    .ThenInclude(s => s.Emprendedor)
-                        .ThenInclude(e => e.Usuario)
-            .Include(v => v.Adquiere)
-                .ThenInclude(a => a.Servicio)
-                    .ThenInclude(s => s.Emprendedor)
-                        .ThenInclude(e => e.Empresa)
-            .Include(v => v.Interactua)
-                .ThenInclude(i => i.Mensaje)
-            .Include(v => v.Interactua)
-                .ThenInclude(i => i.Usuario)
+            .Include(v => v.Cliente)
+                .ThenInclude(cl => cl.Usuario)
+            .Include(v => v.Emprendedor)
+                .ThenInclude(e => e.Usuario)
+            .Include(v => v.Emprendedor)
+                .ThenInclude(e => e.Empresa)
+            .Include(v => v.Mensaje)
+                .ThenInclude(m => m.Emisor)
             .Where(v =>
-                v.Compra.Any(c => c.ClienteId == run || c.Producto.EmprendedorId == run) ||
-                v.Adquiere.Any(a => a.ClienteId == run || a.Servicio.EmprendedorId == run) ||
-                v.Interactua.Any(i => i.UsuarioId == run))
+                v.ClienteId == run ||
+                v.EmprendedorId == run ||
+                v.Mensaje.Any(m => m.EmisorId == run || m.ReceptorId == run))
             .ToListAsync();
 
         var resultado = new List<object>();
 
         foreach (var v in ventas)
         {
-            var compra = v.Compra.FirstOrDefault();
-            var adquiere = v.Adquiere.FirstOrDefault();
-
-            string? clienteRun = compra?.ClienteId ?? adquiere?.ClienteId;
-            Usuario? clienteUsuario = compra?.Cliente?.Usuario ?? adquiere?.Cliente?.Usuario;
-
-            Emprendedor? emprendedor = compra?.Producto?.Emprendedor ?? adquiere?.Servicio?.Emprendedor;
-            string? emprendedorRun = emprendedor?.UsuarioId;
-
-            bool soyCliente = clienteRun == run;
-            bool soyEmprendedor = emprendedorRun == run;
+            bool soyCliente = v.ClienteId == run;
+            bool soyEmprendedor = v.EmprendedorId == run;
 
             string contactoNombre;
             string contactoRol;
@@ -100,32 +72,32 @@ public class MensajeriaController : ControllerBase
             if (soyCliente)
             {
                 contactoRol = "emprendedor";
-                contactoNombre = emprendedor?.Empresa?.Razonsocial
-                    ?? FormatearNombreUsuario(emprendedor?.Usuario, $"Emprendedor (Pedido #{v.Idventa})");
+                contactoNombre = v.Emprendedor?.Empresa?.Razonsocial
+                    ?? FormatearNombreUsuario(v.Emprendedor?.Usuario, $"Emprendedor (Pedido #{v.Idventa})");
             }
             else if (soyEmprendedor)
             {
                 contactoRol = "cliente";
-                contactoNombre = FormatearNombreUsuario(clienteUsuario, $"Cliente (Pedido #{v.Idventa})");
+                contactoNombre = FormatearNombreUsuario(v.Cliente?.Usuario, $"Cliente (Pedido #{v.Idventa})");
             }
             else
             {
-                var otro = v.Interactua.FirstOrDefault(i => i.UsuarioId != run)?.Usuario;
+                var otro = v.Mensaje.FirstOrDefault(m => m.EmisorId != run)?.Emisor;
                 contactoRol = "cliente";
                 contactoNombre = FormatearNombreUsuario(otro, $"Pedido #{v.Idventa}");
             }
 
-            var mensajesOrdenados = v.Interactua
-                .OrderBy(i => i.Mensaje.Fechaenvio)
-                .ThenBy(i => i.MensajeId)
-                .Select(i => new
+            var mensajesOrdenados = v.Mensaje
+                .OrderBy(m => m.Fechaenvio)
+                .ThenBy(m => m.Idmensaje)
+                .Select(m => new
                 {
-                    id = $"msg-{i.MensajeId}",
-                    mensajeId = i.MensajeId,
-                    autor = i.UsuarioId == run ? "yo" : "contacto",
-                    texto = i.Mensaje.Contenido,
-                    fecha = DateTime.SpecifyKind(i.Mensaje.Fechaenvio, DateTimeKind.Local).ToUniversalTime().ToString("O"),
-                    leido = i.Mensaje.Leido
+                    id = $"msg-{m.Idmensaje}",
+                    mensajeId = m.Idmensaje,
+                    autor = m.EmisorId == run ? "yo" : "contacto",
+                    texto = m.Contenido,
+                    fecha = DateTime.SpecifyKind(m.Fechaenvio, DateTimeKind.Local).ToUniversalTime().ToString("O"),
+                    leido = m.Leido
                 })
                 .ToList();
 
@@ -170,41 +142,29 @@ public class MensajeriaController : ControllerBase
             return BadRequest(new { mensaje = "El mensaje puede tener hasta 500 caracteres." });
 
         var venta = await _context.Venta
-            .Include(v => v.Compra).ThenInclude(c => c.Producto)
-            .Include(v => v.Adquiere).ThenInclude(a => a.Servicio)
-            .Include(v => v.Interactua)
             .FirstOrDefaultAsync(v => v.Idventa == ventaId);
 
         if (venta == null)
             return NotFound(new { mensaje = "La venta indicada no existe." });
 
-        bool participa =
-            venta.Compra.Any(c => c.ClienteId == run || c.Producto.EmprendedorId == run) ||
-            venta.Adquiere.Any(a => a.ClienteId == run || a.Servicio.EmprendedorId == run) ||
-            venta.Interactua.Any(i => i.UsuarioId == run);
-
-        if (!participa)
+        if (venta.ClienteId != run && venta.EmprendedorId != run)
             return Forbid();
+
+        // El receptor es la contraparte en la venta
+        string receptorId = (venta.ClienteId == run) ? venta.EmprendedorId : venta.ClienteId;
 
         var ahoraLocal = DateTime.Now;
         var nuevoMensaje = new Mensaje
         {
             Contenido = texto,
             Fechaenvio = DateTime.SpecifyKind(ahoraLocal, DateTimeKind.Unspecified),
-            Leido = false
-        };
-
-        _context.Mensaje.Add(nuevoMensaje);
-        await _context.SaveChangesAsync();
-
-        var interaccion = new Interactua
-        {
-            UsuarioId = run,
-            MensajeId = nuevoMensaje.Idmensaje,
+            Leido = false,
+            EmisorId = run,
+            ReceptorId = receptorId,
             VentaId = ventaId
         };
 
-        _context.Interactua.Add(interaccion);
+        _context.Mensaje.Add(nuevoMensaje);
         await _context.SaveChangesAsync();
 
         return Ok(new
@@ -226,10 +186,8 @@ public class MensajeriaController : ControllerBase
         if (string.IsNullOrEmpty(run))
             return Unauthorized(new { mensaje = "Token inválido." });
 
-        var mensajesNoLeidos = await _context.Interactua
-            .Include(i => i.Mensaje)
-            .Where(i => i.VentaId == ventaId && i.UsuarioId != run && !i.Mensaje.Leido)
-            .Select(i => i.Mensaje)
+        var mensajesNoLeidos = await _context.Mensaje
+            .Where(m => m.VentaId == ventaId && m.ReceptorId == run && !m.Leido)
             .ToListAsync();
 
         if (mensajesNoLeidos.Count > 0)

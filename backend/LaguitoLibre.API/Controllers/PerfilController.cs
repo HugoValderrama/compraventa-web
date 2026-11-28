@@ -402,6 +402,7 @@ public async Task<IActionResult> ObtenerEmpresa()
     var emprendedor = await _context.Emprendedor
         .AsNoTracking()
         .Include(e => e.Empresa)
+            .ThenInclude(emp => emp!.Direccionlocal)
         .FirstOrDefaultAsync(e => e.UsuarioId == run);
 
     if (emprendedor == null)
@@ -417,7 +418,13 @@ public async Task<IActionResult> ObtenerEmpresa()
         );
     }
 
-    var empresa = emprendedor.Empresa;
+    var empresa = emprendedor.Empresa; // <-- Esta es la línea que faltaba
+
+    var dir = empresa.Direccionlocal;
+    string? direccionTexto = dir != null
+        ? $"{dir.Calle} {dir.Numero}" +
+          (string.IsNullOrWhiteSpace(dir.Departamento) ? "" : $", Depto {dir.Departamento}")
+        : null;
 
     return Success(new
     {
@@ -425,7 +432,8 @@ public async Task<IActionResult> ObtenerEmpresa()
         razonSocial = empresa.Razonsocial,
         giro = empresa.Giro,
         paginaWeb = empresa.Paginaweb,
-        direccionLocal = empresa.Direccionlocal
+        direccionLocalId = empresa.DireccionlocalId,
+        direccionLocal = direccionTexto
     }, "Empresa obtenida correctamente.");
 }
 [Authorize(Roles = "Emprendedor")]
@@ -481,14 +489,10 @@ public async Task<IActionResult> RegistrarEmpresa(
         Rut = rut,
         Razonsocial = request.RazonSocial.Trim(),
         Giro = request.Giro.Trim(),
-
         Paginaweb = string.IsNullOrWhiteSpace(request.PaginaWeb)
             ? null
             : request.PaginaWeb.Trim(),
-
-        Direccionlocal = string.IsNullOrWhiteSpace(request.DireccionLocal)
-            ? null
-            : request.DireccionLocal.Trim()
+        DireccionlocalId = null // O request.DireccionLocalId cuando actualices el DTO
     };
 
     // Registrar y asociar la empresa
@@ -527,69 +531,60 @@ public async Task<IActionResult> RegistrarEmpresa(
 public async Task<IActionResult> ActualizarEmpresa(
     [FromBody] ActualizarEmpresaRequest request)
 {
-    // Validar los datos ingresados
     var errores = PerfilValidator.ValidarActualizacionEmpresa(request);
-
     if (errores.Count > 0)
     {
-        return BadReq(
-            "Los datos ingresados no son válidos.",
-            errores.ToArray()
-        );
+        return BadReq("Los datos ingresados no son válidos.", errores.ToArray());
     }
 
     string run = CurrentRun;
 
-    // Buscar al emprendedor y su empresa
+    // 1. Incluimos Empresa y su Direccionlocal
     var emprendedor = await _context.Emprendedor
         .Include(e => e.Empresa)
+            .ThenInclude(emp => emp!.Direccionlocal)
         .FirstOrDefaultAsync(e => e.UsuarioId == run);
 
     if (emprendedor == null)
-    {
         return NotFoundMsg("Emprendedor no encontrado.");
-    }
 
     if (emprendedor.Empresa == null)
-    {
-        return NotFoundMsg(
-            "El emprendedor no tiene una empresa asociada."
-        );
-    }
+        return NotFoundMsg("El emprendedor no tiene una empresa asociada.");
 
     var empresa = emprendedor.Empresa;
 
-    // Impedir la modificación del RUT
     string rut = PerfilValidator.NormalizarRutEmpresa(request.Rut);
-
     if (rut != empresa.Rut)
-    {
         return BadReq("No se permite modificar el RUT de la empresa.");
-    }
 
-    // Comprobar si la empresa está compartida
     bool empresaCompartida = await _context.Emprendedor
-        .AnyAsync(e => e.EmpresaId == empresa.Rut &&
-                       e.UsuarioId != run);
+        .AnyAsync(e => e.EmpresaId == empresa.Rut && e.UsuarioId != run);
 
     if (empresaCompartida)
+        return Forbidden403("No se permite modificar una empresa compartida.");
+
+    // 2. Validar que la dirección exista y pertenezca al usuario (si envió un ID)
+    Direccion? nuevaDireccion = null;
+    if (request.DireccionLocalId.HasValue)
     {
-        return Forbidden403(
-            "No se permite modificar una empresa compartida."
-        );
+        nuevaDireccion = await _context.Direccion
+            .FirstOrDefaultAsync(d =>
+                d.Iddireccion == request.DireccionLocalId.Value &&
+                d.Usuario.Any(u => u.Run == run));
+
+        if (nuevaDireccion == null)
+        {
+            return BadReq("La dirección seleccionada no existe o no pertenece a tu cuenta.");
+        }
     }
 
-    // Actualizar los datos
+    // 3. Actualizar los datos en la entidad
     empresa.Razonsocial = request.RazonSocial.Trim();
     empresa.Giro = request.Giro.Trim();
-
     empresa.Paginaweb = string.IsNullOrWhiteSpace(request.PaginaWeb)
         ? null
         : request.PaginaWeb.Trim();
-
-    empresa.Direccionlocal = string.IsNullOrWhiteSpace(request.DireccionLocal)
-        ? null
-        : request.DireccionLocal.Trim();
+    empresa.DireccionlocalId = request.DireccionLocalId;
 
     try
     {
@@ -597,11 +592,14 @@ public async Task<IActionResult> ActualizarEmpresa(
     }
     catch (DbUpdateException)
     {
-        return StatusCode(
-            500,
-            ApiResponse.Fail("No se pudo actualizar la empresa.")
-        );
+        return StatusCode(500, ApiResponse.Fail("No se pudo actualizar la empresa."));
     }
+
+    // 4. Formatear la dirección para devolverla al frontend igual que antes
+    string? direccionTexto = nuevaDireccion != null
+        ? $"{nuevaDireccion.Calle} {nuevaDireccion.Numero}" +
+          (string.IsNullOrWhiteSpace(nuevaDireccion.Departamento) ? "" : $", Depto {nuevaDireccion.Departamento}")
+        : null;
 
     return Success(new
     {
@@ -609,7 +607,8 @@ public async Task<IActionResult> ActualizarEmpresa(
         razonSocial = empresa.Razonsocial,
         giro = empresa.Giro,
         paginaWeb = empresa.Paginaweb,
-        direccionLocal = empresa.Direccionlocal
+        direccionLocalId = empresa.DireccionlocalId,
+        direccionLocal = direccionTexto
     }, "Empresa actualizada correctamente.");
 }
 }
