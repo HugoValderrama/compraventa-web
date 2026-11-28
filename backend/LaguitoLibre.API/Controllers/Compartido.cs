@@ -1,0 +1,26 @@
+using System.Security.Claims;
+
+namespace LaguitoLibre.API.Features;
+
+// Nombres de rol tal como los entrega el login (claim de rol del JWT).
+// Si tu compañero usa otros textos, se cambian solo aquí.
+public static class Roles
+{
+    public const string Cliente = "cliente";
+    public const string Emprendedor = "emprendedor";
+    public const string Admin = "administrador";
+}
+
+public static class UsuarioActual
+{
+    // RUN del usuario autenticado, tomado del token.
+    public static string? Run(this ClaimsPrincipal user) =>
+        user.FindFirst(ClaimTypes.NameIdentifier)?.Value
+        ?? user.FindFirst("sub")?.Value
+        ?? user.FindFirst("run")?.Value;
+}
+
+public static class Fechas
+{
+    public static DateOnly Hoy() => DateOnly.FromDateTime(DateTime.Today);
+}
