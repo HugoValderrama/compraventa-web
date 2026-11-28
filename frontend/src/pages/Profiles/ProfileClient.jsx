@@ -29,7 +29,8 @@ import TelefonosDialog from '../../components/organisms/perfil/TelefonosDialog';
 import CorreosDialog from '../../components/organisms/perfil/CorreosDialog';
 import CambiarClaveDialog from '../../components/organisms/perfil/CambiarClaveDialog';
 import EncabezadoPerfil from '../../components/molecules/EncabezadoPerfil';
-import { getMe } from '../../mocks/usuario';
+//import { getMe } from '../../mocks/usuario';
+import { getMe } from "../../services/api";
 import { esCliente, esEmprendedor, tieneAmbosRoles } from '../../utils/roles';
 import { formatearTelefono } from '../../utils/validaciones';
 import { formatearFecha } from '../../utils/formatos';
@@ -39,12 +40,12 @@ import { formatearFecha } from '../../utils/formatos';
 const ACCESOS_CLIENTE = [
   { titulo: 'Mis compras', icono: ShoppingBagOutlinedIcon, ruta: '/compras' },
   { titulo: 'Carrito', icono: ShoppingCartOutlinedIcon, ruta: '/carrito' },
-  { titulo: 'Lista de deseos', icono: FavoriteBorderOutlinedIcon, ruta: '/deseos' },
+  { titulo: 'Lista de deseos', icono: FavoriteBorderOutlinedIcon, ruta: '/lista-deseos' },
   { titulo: 'Mis reseñas', icono: StarBorderOutlinedIcon, ruta: '/resenas' },
   { titulo: 'Mensajería', icono: MailOutlinedIcon, ruta: '/mensajeria' },
   { titulo: 'Mis cotizaciones', icono: RequestQuoteOutlinedIcon, ruta: '/cotizaciones' },
-  { titulo: 'Mis preguntas', icono: HelpOutlinedIcon, ruta: '/preguntas' },
-  { titulo: 'Mis direcciones', icono: PlaceOutlinedIcon, ruta: '/direcciones' },
+  { titulo: 'Mis preguntas', icono: HelpOutlinedIcon, ruta: '/mis-preguntas' },
+  { titulo: 'Mis direcciones', icono: PlaceOutlinedIcon, ruta: '/mis-direcciones' },
 ];
 
 function Pantalla({ children }) {
