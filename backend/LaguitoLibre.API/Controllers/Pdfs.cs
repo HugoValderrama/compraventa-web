@@ -368,7 +368,7 @@ public static class Pdfs
     }
 
     // Comprobante de una cotización.
-    public static byte[] ComprobanteCotizacion(CotizacionDto c, string emprendedor)
+    public static byte[] ComprobanteCotizacion(CotizacionDto c)
     {
         var pdf = new PdfLite(horizontal: false, margen: 48);
 
@@ -380,21 +380,29 @@ public static class Pdfs
         pdf.Par("Fecha de solicitud", Formato.Fecha(c.Fecha), 11);
         pdf.Par("Válida hasta", Formato.Fecha(c.Validez), 11);
         pdf.Par("Cliente", c.ClienteNombre, 11);
-        pdf.Par("Emprendedor", emprendedor, 11);
+        pdf.Par("Emprendedor", c.EmprendedorNombre, 11);
         pdf.Espacio(14);
 
         pdf.Tabla(
-            ["Tipo", "Detalle"],
-            c.Items.Select(i => new[] { i.Tipo == "producto" ? "Producto" : "Servicio", i.Nombre }).ToList(),
-            [1, 5],
+            ["Tipo", "Detalle", "Cant.", "P. unitario", "Subtotal"],
+            c.Items.Select(i => new[]
+            {
+                i.Tipo == "producto" ? "Producto" : "Servicio",
+                i.Nombre,
+                i.Cantidad.ToString(),
+                Formato.Pesos(i.PrecioUnitario),
+                Formato.Pesos((long)i.Cantidad * i.PrecioUnitario),
+            }).ToList(),
+            [1.3, 5, 1, 2.2, 2.2],
             10);
         pdf.Espacio(16);
 
+        var estimada = c.Estado == EstadosCotizacion.Solicitada;
         pdf.Texto(
-            c.Precio is null
-                ? "Precio pendiente de respuesta del emprendedor"
-                : $"Total: {Formato.Pesos(c.Precio.Value)}",
+            estimada ? $"Total estimado: {Formato.Pesos(c.Precio)}" : $"Total: {Formato.Pesos(c.Precio)}",
             14, true, null, true);
+        if (estimada)
+            pdf.Texto("Valor referencial, pendiente de confirmación del emprendedor.", 9, false, PdfLite.Gris, true);
 
         return pdf.Generar("Documento generado el " + Ahora());
     }
@@ -413,6 +421,7 @@ public static class Pdfs
         pdf.Par("Cliente", d.ClienteNombre, 11);
         pdf.Par("Venta N°", d.VentaId.ToString(), 11);
         pdf.Par("Producto", d.ProductoNombre, 11);
+        pdf.Par("Cantidad", d.Cantidad.ToString(), 11);
         pdf.Par("Motivo", d.Motivo, 11);
         pdf.Espacio(16);
 
@@ -453,12 +462,7 @@ public class CotizacionesPdfController(AppDbContext db) : ControllerBase
         var tieneAcceso = User.IsInRole(Roles.Admin) || dto.ClienteId == run || dto.EmprendedorId == run;
         if (!tieneAcceso) return NotFound();
 
-        var emprendedor = await db.Usuario
-            .Where(u => u.Run == dto.EmprendedorId)
-            .Select(u => u.Nombre1 + " " + u.Apellido1)
-            .FirstOrDefaultAsync(ct);
-
-        var bytes = Pdfs.ComprobanteCotizacion(dto, emprendedor ?? dto.EmprendedorId);
+        var bytes = Pdfs.ComprobanteCotizacion(dto);
         return File(bytes, "application/pdf", $"cotizacion-{id}.pdf");
     }
 }

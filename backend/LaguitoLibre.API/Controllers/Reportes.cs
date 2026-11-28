@@ -14,13 +14,14 @@ public record PuntoSerieDto(DateOnly Dia, int Ventas, long Monto);
 
 public record TopBienDto(int Id, string Nombre, int Cantidad);
 
+// Cantidad y MontoTotal cuentan solo ventas "Pagada". PorEstadoPago cuenta todas.
 public record VentasResumenDto(int Cantidad, long MontoTotal, long Promedio, Dictionary<string, int> PorEstadoPago);
 
 public record UsuariosResumenDto(int Clientes, int Emprendedores, int NuevosEnElPeriodo);
 
 public record CatalogoResumenDto(int ProductosActivos, int ServiciosActivos);
 
-public record DevolucionesResumenDto(int Solicitadas, int Aprobadas, int Rechazadas, long MontoReembolsado);
+public record DevolucionesResumenDto(int Pendientes, int Aprobadas, int Rechazadas, long MontoReembolsado);
 
 public record CalificacionesResumenDto(int Total, double? Promedio);
 
@@ -102,20 +103,21 @@ public class AdminDashboardController(AppDbContext db) : ControllerBase
         var ini = d.Inicio();
         var fin = h.FinExclusivo();
 
-        // Ventas del periodo
-        var ventas = db.Venta.Where(v => v.Fechaventa >= ini && v.Fechaventa < fin);
-        var cantidad = await ventas.CountAsync(ct);
-        var monto = await ventas.SumAsync(v => (long?)v.Totalconiva, ct) ?? 0;
+        // Ventas del periodo: todas, y solo las pagadas (las que cuentan como ingreso).
+        var todas = db.Venta.Where(v => v.Fechaventa >= ini && v.Fechaventa < fin);
+        var pagadas = todas.Where(v => v.Estadopago == EstadosVenta.Pagada);
 
-        var porPago = (await ventas
+        var cantidad = await pagadas.CountAsync(ct);
+        var monto = await pagadas.SumAsync(v => (long?)v.Totalconiva, ct) ?? 0;
+
+        var porPago = (await todas
                 .GroupBy(v => v.Estadopago)
                 .Select(g => new { Estado = g.Key, N = g.Count() })
                 .ToListAsync(ct))
-            .ToDictionary(x => x.Estado ?? "Sin estado", x => x.N);
+            .ToDictionary(x => x.Estado, x => x.N);
 
-        var serie = (await ventas
-                .Where(v => v.Fechaventa != null)
-                .GroupBy(v => v.Fechaventa!.Value.Date)
+        var serie = (await pagadas
+                .GroupBy(v => v.Fechaventa.Date)
                 .Select(g => new { Dia = g.Key, Ventas = g.Count(), Monto = g.Sum(x => (long)x.Totalconiva) })
                 .OrderBy(x => x.Dia)
                 .ToListAsync(ct))
@@ -144,14 +146,15 @@ public class AdminDashboardController(AppDbContext db) : ControllerBase
             .ToListAsync(ct);
 
         var resumenDevoluciones = new DevolucionesResumenDto(
-            devoluciones.Count(x => x.Estado == null),
-            devoluciones.Count(x => x.Estado == true),
-            devoluciones.Count(x => x.Estado == false),
-            devoluciones.Where(x => x.Estado == true).Sum(x => (long)x.Montoreembolso));
+            devoluciones.Count(x => x.Estado == EstadosDevolucion.Pendiente),
+            devoluciones.Count(x => x.Estado == EstadosDevolucion.Aprobada),
+            devoluciones.Count(x => x.Estado == EstadosDevolucion.Rechazada),
+            devoluciones.Where(x => x.Estado == EstadosDevolucion.Aprobada).Sum(x => (long)x.Montoreembolso));
 
-        // Calificaciones (la tabla no guarda fecha: es el total histórico)
-        var totalCalificaciones = await db.Calificacion.CountAsync(ct);
-        var promedio = await db.Calificacion.AverageAsync(c => (double?)c.Puntuacion, ct);
+        // Calificaciones del periodo
+        var calificaciones = db.Calificacion.Where(c => c.Fecha >= ini && c.Fecha < fin);
+        var totalCalificaciones = await calificaciones.CountAsync(ct);
+        var promedio = await calificaciones.AverageAsync(c => (double?)c.Puntuacion, ct);
 
         return new DashboardDto(
             d,
@@ -167,11 +170,12 @@ public class AdminDashboardController(AppDbContext db) : ControllerBase
             await TopServicios(ini, fin, ct));
     }
 
-    // Los 5 productos más vendidos (por unidades).
+    // Los 5 productos más vendidos (por unidades), solo de ventas pagadas.
     private async Task<List<TopBienDto>> TopProductos(DateTime ini, DateTime fin, CancellationToken ct)
     {
         var top = await db.Compra
-            .Where(c => c.Fecha >= ini && c.Fecha < fin)
+            .Where(c => c.Venta.Fechaventa >= ini && c.Venta.Fechaventa < fin
+                        && c.Venta.Estadopago == EstadosVenta.Pagada)
             .GroupBy(c => c.ProductoId)
             .Select(g => new { Id = g.Key, Unidades = g.Sum(x => x.Cantidad) })
             .OrderByDescending(x => x.Unidades)
@@ -192,13 +196,14 @@ public class AdminDashboardController(AppDbContext db) : ControllerBase
             .ToList();
     }
 
-    // Los 5 servicios más contratados.
+    // Los 5 servicios más contratados (por unidades), solo de ventas pagadas.
     private async Task<List<TopBienDto>> TopServicios(DateTime ini, DateTime fin, CancellationToken ct)
     {
         var top = await db.Adquiere
-            .Where(a => a.Fecha >= ini && a.Fecha < fin)
+            .Where(a => a.Venta.Fechaventa >= ini && a.Venta.Fechaventa < fin
+                        && a.Venta.Estadopago == EstadosVenta.Pagada)
             .GroupBy(a => a.ServicioId)
-            .Select(g => new { Id = g.Key, Contrataciones = g.Count() })
+            .Select(g => new { Id = g.Key, Contrataciones = g.Sum(x => x.Cantidad) })
             .OrderByDescending(x => x.Contrataciones)
             .Take(5)
             .ToListAsync(ct);
@@ -288,20 +293,38 @@ public class AdminReportesController(AppDbContext db) : ControllerBase
         var filas = await q
             .OrderBy(v => v.Fechaventa)
             .Take(MaxFilas)
-            .Select(v => new { v.Idventa, v.Fechaventa, v.Estadopago, v.Totalsiniva, v.Iva, v.Descuento, v.Totalconiva })
+            .Select(v => new
+            {
+                v.Idventa,
+                v.Fechaventa,
+                v.ClienteId,
+                v.Estadopago,
+                v.Totalsiniva,
+                v.Iva,
+                v.Descuento,
+                v.Totalconiva,
+            })
             .ToListAsync(ct);
 
+        var nombres = await NombresDe(filas.Select(f => f.ClienteId), ct);
+
+        // Los totales cuentan solo las ventas pagadas.
+        var pagadas = q.Where(v => v.Estadopago == EstadosVenta.Pagada);
         var cantidad = await q.CountAsync(ct);
-        var neto = await q.SumAsync(v => (long?)v.Totalsiniva, ct) ?? 0;
-        var iva = await q.SumAsync(v => (long?)v.Iva, ct) ?? 0;
-        var total = await q.SumAsync(v => (long?)v.Totalconiva, ct) ?? 0;
+        var nPagadas = await pagadas.CountAsync(ct);
+        var nPendientes = await q.CountAsync(v => v.Estadopago == EstadosVenta.Pendiente, ct);
+        var nCanceladas = await q.CountAsync(v => v.Estadopago == EstadosVenta.Cancelada, ct);
+        var neto = await pagadas.SumAsync(v => (long?)v.Totalsiniva, ct) ?? 0;
+        var iva = await pagadas.SumAsync(v => (long?)v.Iva, ct) ?? 0;
+        var total = await pagadas.SumAsync(v => (long?)v.Totalconiva, ct) ?? 0;
 
         var resumen = new List<ResumenLinea>
         {
-            new("Ventas", cantidad.ToString()),
-            new("Neto", Formato.Pesos(neto)),
-            new("IVA", Formato.Pesos(iva)),
-            new("Total con IVA", Formato.Pesos(total)),
+            new("Ventas pagadas", nPagadas.ToString()),
+            new("Pendientes / canceladas", $"{nPendientes} / {nCanceladas}"),
+            new("Neto (pagadas)", Formato.Pesos(neto)),
+            new("IVA (pagadas)", Formato.Pesos(iva)),
+            new("Total con IVA (pagadas)", Formato.Pesos(total)),
         };
         if (cantidad > MaxFilas)
             resumen.Add(new("Aviso", $"Se muestran las primeras {MaxFilas} de {cantidad} ventas; los totales incluyen todas."));
@@ -309,12 +332,13 @@ public class AdminReportesController(AppDbContext db) : ControllerBase
         return new ReporteTabular(
             "Reporte de ventas",
             $"Del {Formato.Fecha(d)} al {Formato.Fecha(h)}",
-            ["N° venta", "Fecha", "Estado de pago", "Neto", "IVA", "Descuento", "Total"],
+            ["N° venta", "Fecha", "Cliente", "Estado de pago", "Neto", "IVA", "Descuento", "Total"],
             filas.Select(v => new[]
             {
                 v.Idventa.ToString(),
                 Formato.Fecha(v.Fechaventa),
-                v.Estadopago ?? "",
+                nombres.GetValueOrDefault(v.ClienteId, v.ClienteId),
+                v.Estadopago,
                 Formato.Pesos(v.Totalsiniva),
                 Formato.Pesos(v.Iva),
                 Formato.Pesos(v.Descuento),
@@ -331,10 +355,11 @@ public class AdminReportesController(AppDbContext db) : ControllerBase
             .OrderBy(c => c.Fecha)
             .ThenBy(c => c.Idcotizacion)
             .Take(MaxFilas)
-            .Select(c => new { c.Idcotizacion, c.Fecha, c.Validez, c.Estado, c.Precio, c.ClienteId })
+            .Select(c => new { c.Idcotizacion, c.Fecha, c.Validez, c.Estado, c.Precio, c.ClienteId, c.EmprendedorId })
             .ToListAsync(ct);
 
-        var nombres = await NombresDe(filas.Select(f => f.ClienteId), ct);
+        var nombres = await NombresDe(
+            filas.Select(f => f.ClienteId).Concat(filas.Select(f => f.EmprendedorId)), ct);
 
         var cantidad = await q.CountAsync(ct);
         var porEstado = await q
@@ -355,21 +380,19 @@ public class AdminReportesController(AppDbContext db) : ControllerBase
         return new ReporteTabular(
             "Reporte de cotizaciones",
             $"Del {Formato.Fecha(d)} al {Formato.Fecha(h)}",
-            ["N°", "Fecha", "Cliente", "Estado", "Válida hasta", "Precio"],
+            ["N°", "Fecha", "Cliente", "Emprendedor", "Estado", "Válida hasta", "Precio"],
             filas.Select(c => new[]
             {
                 c.Idcotizacion.ToString(),
                 Formato.Fecha(c.Fecha),
                 nombres.GetValueOrDefault(c.ClienteId, c.ClienteId),
+                nombres.GetValueOrDefault(c.EmprendedorId, c.EmprendedorId),
                 c.Estado,
                 Formato.Fecha(c.Validez),
-                c.Estado == EstadosCotizacion.Pendiente ? "—" : Formato.Pesos(c.Precio),
+                Formato.Pesos(c.Precio),
             }).ToList(),
             resumen);
     }
-
-    private static string TextoEstado(bool? estado) =>
-        estado == null ? "Solicitada" : estado == true ? "Aprobada" : "Rechazada";
 
     private async Task<ReporteTabular?> Devoluciones(DateOnly d, DateOnly h, CancellationToken ct)
     {
@@ -384,9 +407,10 @@ public class AdminReportesController(AppDbContext db) : ControllerBase
                 v.DevolucionId,
                 v.Fecha,
                 ProductoNombre = v.Producto.Nombre,
-                v.ClienteId,
+                ClienteId = v.Venta.ClienteId,
                 v.Devolucion.Motivo,
                 v.Devolucion.Estado,
+                v.Devolucion.Cantidad,
                 v.Devolucion.Montoreembolso,
             })
             .ToListAsync(ct);
@@ -400,10 +424,11 @@ public class AdminReportesController(AppDbContext db) : ControllerBase
         var resumen = new List<ResumenLinea>
         {
             new("Devoluciones", todas.Count.ToString()),
-            new("Solicitadas", todas.Count(x => x.Estado == null).ToString()),
-            new("Aprobadas", todas.Count(x => x.Estado == true).ToString()),
-            new("Rechazadas", todas.Count(x => x.Estado == false).ToString()),
-            new("Total reembolsado", Formato.Pesos(todas.Where(x => x.Estado == true).Sum(x => (long)x.Montoreembolso))),
+            new("Pendientes", todas.Count(x => x.Estado == EstadosDevolucion.Pendiente).ToString()),
+            new("Aprobadas", todas.Count(x => x.Estado == EstadosDevolucion.Aprobada).ToString()),
+            new("Rechazadas", todas.Count(x => x.Estado == EstadosDevolucion.Rechazada).ToString()),
+            new("Total reembolsado", Formato.Pesos(
+                todas.Where(x => x.Estado == EstadosDevolucion.Aprobada).Sum(x => (long)x.Montoreembolso))),
         };
         if (todas.Count > MaxFilas)
             resumen.Add(new("Aviso", $"Se muestran las primeras {MaxFilas} de {todas.Count} devoluciones."));
@@ -411,16 +436,17 @@ public class AdminReportesController(AppDbContext db) : ControllerBase
         return new ReporteTabular(
             "Reporte de devoluciones y reembolsos",
             $"Del {Formato.Fecha(d)} al {Formato.Fecha(h)}",
-            ["N°", "Fecha", "Cliente", "Producto", "Motivo", "Estado", "Reembolso"],
+            ["N°", "Fecha", "Cliente", "Producto", "Cant.", "Motivo", "Estado", "Reembolso"],
             filas.Select(v => new[]
             {
                 v.DevolucionId.ToString(),
                 Formato.Fecha(v.Fecha),
                 nombres.GetValueOrDefault(v.ClienteId, v.ClienteId),
                 v.ProductoNombre,
+                v.Cantidad.ToString(),
                 v.Motivo,
-                TextoEstado(v.Estado),
-                v.Estado == true ? Formato.Pesos(v.Montoreembolso) : "—",
+                v.Estado,
+                v.Estado == EstadosDevolucion.Aprobada ? Formato.Pesos(v.Montoreembolso) : "—",
             }).ToList(),
             resumen);
     }

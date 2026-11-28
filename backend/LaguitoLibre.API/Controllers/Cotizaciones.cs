@@ -10,75 +10,77 @@ namespace LaguitoLibre.API.Features;
 /* Estados y DTOs                                                      */
 /* ------------------------------------------------------------------ */
 
+// Son exactamente los que permite el CHECK de la tabla Cotizacion.
 public static class EstadosCotizacion
 {
-    public const string Pendiente = "Pendiente";
+    public const string Solicitada = "Solicitada";
     public const string Respondida = "Respondida";
-    public const string Aceptada = "Aceptada";
-    public const string Cancelada = "Cancelada";
-    public const string Vencida = "Vencida";
+    public const string Aceptada = "Aceptada por el cliente";
+    public const string Expirada = "Expirada";
 }
 
-// Tipo: "producto" o "servicio". La cantidad no se guarda (no hay columna).
-public record ItemSolicitudDto(string Tipo, int Id);
+// Tipo: "producto" o "servicio".
+public record ItemSolicitudDto(string Tipo, int Id, int Cantidad = 1);
 
 public record SolicitarCotizacionDto(List<ItemSolicitudDto> Items);
 
-public record ResponderCotizacionDto(int Precio, int ValidezDias);
+public record ItemPrecioDto(string Tipo, int Id, int PrecioUnitario);
 
-public record ItemCotizacionDto(string Tipo, int Id, string Nombre);
+// Items es opcional: si no se envía, se confirman los precios actuales.
+public record ResponderCotizacionDto(List<ItemPrecioDto>? Items, int ValidezDias);
+
+public record ItemCotizacionDto(string Tipo, int Id, string Nombre, int Cantidad, int PrecioUnitario);
 
 public record CotizacionDto(
     int Id,
     string Estado,
     DateOnly Fecha,
     DateOnly Validez,
-    int? Precio,            // null mientras esté Pendiente
+    int Precio,             // mientras esté "Solicitada" es un valor estimado con los precios del catálogo
     DateOnly? FechaUltimoAjuste,
     string ClienteId,
     string ClienteNombre,
     string EmprendedorId,
+    string EmprendedorNombre,
     List<ItemCotizacionDto> Items);
 
 public static class CotizacionExtensions
 {
     // Carga lo necesario para armar el DTO. Split query evita multiplicar filas.
     public static IQueryable<Cotizacion> ConDetalle(this IQueryable<Cotizacion> q) =>
-        q.Include(c => c.Producto)
-         .Include(c => c.Servicio)
+        q.Include(c => c.Cotiza).ThenInclude(i => i.Producto)
+         .Include(c => c.Presupuesta).ThenInclude(i => i.Servicio)
          .Include(c => c.Cliente).ThenInclude(cl => cl.Usuario)
+         .Include(c => c.Emprendedor).ThenInclude(e => e.Usuario)
          .AsSplitQuery();
+
+    private static string NombreDe(Usuario u) => $"{u.Nombre1} {u.Apellido1}".Trim();
 
     public static CotizacionDto ADto(this Cotizacion c)
     {
-        var items = c.Producto
-            .Select(p => new ItemCotizacionDto("producto", p.Idbien, p.Nombre))
-            .Concat(c.Servicio.Select(s => new ItemCotizacionDto("servicio", s.Idbien, s.Nombre)))
+        var items = c.Cotiza
+            .Select(i => new ItemCotizacionDto("producto", i.ProductoId, i.Producto.Nombre, i.Cantidad, i.Preciounitario))
+            .Concat(c.Presupuesta.Select(i =>
+                new ItemCotizacionDto("servicio", i.ServicioId, i.Servicio.Nombre, i.Cantidad, i.Preciounitario)))
             .ToList();
-
-        var emprendedor = c.Producto.Select(p => p.EmprendedorId)
-            .Concat(c.Servicio.Select(s => s.EmprendedorId))
-            .FirstOrDefault() ?? "";
-
-        var usuario = c.Cliente.Usuario;
-        var nombre = $"{usuario.Nombre1} {usuario.Apellido1}".Trim();
 
         return new CotizacionDto(
             c.Idcotizacion,
             c.Estado,
             c.Fecha,
             c.Validez,
-            c.Estado == EstadosCotizacion.Pendiente ? null : c.Precio,
+            c.Precio,
             c.FechaUltimoAjuste,
             c.ClienteId,
-            nombre,
-            emprendedor,
+            NombreDe(c.Cliente.Usuario),
+            c.EmprendedorId,
+            NombreDe(c.Emprendedor.Usuario),
             items);
     }
 }
 
 /* ------------------------------------------------------------------ */
-/* Cliente: solicitar, listar, detalle, aceptar, cancelar              */
+/* Cliente: solicitar, listar, detalle, aceptar                        */
 /* ------------------------------------------------------------------ */
 
 [ApiController]
@@ -91,6 +93,7 @@ public class CotizacionesController(AppDbContext db, IConfiguration config) : Co
             .FirstOrDefaultAsync(c => c.Idcotizacion == id && c.ClienteId == run, ct);
 
     // POST /api/cotizaciones
+    // { "items": [ { "tipo": "producto", "id": 3, "cantidad": 2 } ] }
     // Si los ítems son de varios emprendedores, se crea una cotización por cada uno.
     [HttpPost]
     public async Task<ActionResult<List<CotizacionDto>>> Solicitar(
@@ -105,17 +108,25 @@ public class CotizacionesController(AppDbContext db, IConfiguration config) : Co
             return BadRequest(new { error = "Una solicitud puede tener hasta 50 ítems." });
 
         var items = dto.Items
-            .Select(i => (Tipo: i.Tipo?.Trim().ToLowerInvariant(), i.Id))
+            .Select(i => (Tipo: i.Tipo?.Trim().ToLowerInvariant(), i.Id, i.Cantidad))
             .ToList();
 
         if (items.Any(i => i.Tipo is not ("producto" or "servicio")))
             return BadRequest(new { error = "El tipo de cada ítem debe ser 'producto' o 'servicio'." });
+        if (items.Any(i => i.Cantidad < 1 || i.Cantidad > 1000))
+            return BadRequest(new { error = "La cantidad de cada ítem debe estar entre 1 y 1000." });
 
         if (!await db.Cliente.AnyAsync(c => c.UsuarioId == run, ct))
             return Forbid();
 
-        var idsProducto = items.Where(i => i.Tipo == "producto").Select(i => i.Id).Distinct().ToList();
-        var idsServicio = items.Where(i => i.Tipo == "servicio").Select(i => i.Id).Distinct().ToList();
+        // Si un ítem viene repetido, se suman sus cantidades.
+        var cantidadProducto = items.Where(i => i.Tipo == "producto")
+            .GroupBy(i => i.Id).ToDictionary(g => g.Key, g => g.Sum(i => i.Cantidad));
+        var cantidadServicio = items.Where(i => i.Tipo == "servicio")
+            .GroupBy(i => i.Id).ToDictionary(g => g.Key, g => g.Sum(i => i.Cantidad));
+
+        var idsProducto = cantidadProducto.Keys.ToList();
+        var idsServicio = cantidadServicio.Keys.ToList();
 
         var productos = await db.Producto
             .Where(p => idsProducto.Contains(p.Idbien) && p.Activo).ToListAsync(ct);
@@ -136,21 +147,46 @@ public class CotizacionesController(AppDbContext db, IConfiguration config) : Co
         var nuevas = new List<Cotizacion>();
         foreach (var emprendedor in emprendedores)
         {
-            // Precio 0 y validez provisoria: el emprendedor los define al responder.
+            // Validez provisoria: el emprendedor debe responder antes de esa fecha.
             var cotizacion = new Cotizacion
             {
+                EmprendedorId = emprendedor,
                 ClienteId = run,
-                Estado = EstadosCotizacion.Pendiente,
+                Estado = EstadosCotizacion.Solicitada,
                 Fecha = hoy,
                 Validez = hoy.AddDays(diasRespuesta),
-                Precio = 0,
             };
 
-            foreach (var p in productos.Where(p => p.EmprendedorId == emprendedor))
-                cotizacion.Producto.Add(p);
-            foreach (var s in servicios.Where(s => s.EmprendedorId == emprendedor))
-                cotizacion.Servicio.Add(s);
+            long total = 0;
 
+            foreach (var p in productos.Where(p => p.EmprendedorId == emprendedor))
+            {
+                var cantidad = cantidadProducto[p.Idbien];
+                cotizacion.Cotiza.Add(new Cotiza
+                {
+                    ProductoId = p.Idbien,
+                    Cantidad = cantidad,
+                    Preciounitario = p.Precio,
+                });
+                total += (long)cantidad * p.Precio;
+            }
+
+            foreach (var s in servicios.Where(s => s.EmprendedorId == emprendedor))
+            {
+                var cantidad = cantidadServicio[s.Idbien];
+                cotizacion.Presupuesta.Add(new Presupuesta
+                {
+                    ServicioId = s.Idbien,
+                    Cantidad = cantidad,
+                    Preciounitario = s.Precio,
+                });
+                total += (long)cantidad * s.Precio;
+            }
+
+            if (total > int.MaxValue)
+                return BadRequest(new { error = "El total supera el límite permitido." });
+
+            cotizacion.Precio = (int)total;
             nuevas.Add(cotizacion);
         }
 
@@ -164,7 +200,7 @@ public class CotizacionesController(AppDbContext db, IConfiguration config) : Co
         return StatusCode(StatusCodes.Status201Created, creadas.Select(c => c.ADto()).ToList());
     }
 
-    // GET /api/cotizaciones?estado=Pendiente
+    // GET /api/cotizaciones?estado=Respondida
     [HttpGet]
     public async Task<ActionResult<List<CotizacionDto>>> Listar(
         [FromQuery] string? estado, CancellationToken ct)
@@ -210,37 +246,19 @@ public class CotizacionesController(AppDbContext db, IConfiguration config) : Co
 
         if (cotizacion.Validez < Fechas.Hoy())
         {
-            cotizacion.Estado = EstadosCotizacion.Vencida;
+            cotizacion.Estado = EstadosCotizacion.Expirada;
             await db.SaveChangesAsync(ct);
-            return Conflict(new { error = "La cotización venció y ya no se puede aceptar." });
+            return Conflict(new { error = "La cotización expiró y ya no se puede aceptar." });
         }
 
         cotizacion.Estado = EstadosCotizacion.Aceptada;
         await db.SaveChangesAsync(ct);
         return cotizacion.ADto();
     }
-
-    // POST /api/cotizaciones/5/cancelar
-    [HttpPost("{id:int}/cancelar")]
-    public async Task<ActionResult<CotizacionDto>> Cancelar(int id, CancellationToken ct)
-    {
-        var run = User.Run();
-        if (run is null) return Unauthorized();
-
-        var cotizacion = await Buscar(id, run, ct);
-        if (cotizacion is null) return NotFound();
-
-        if (cotizacion.Estado is not (EstadosCotizacion.Pendiente or EstadosCotizacion.Respondida))
-            return Conflict(new { error = $"No se puede cancelar una cotización {cotizacion.Estado.ToLowerInvariant()}." });
-
-        cotizacion.Estado = EstadosCotizacion.Cancelada;
-        await db.SaveChangesAsync(ct);
-        return cotizacion.ADto();
-    }
 }
 
 /* ------------------------------------------------------------------ */
-/* Emprendedor: recibidas, detalle, responder, rechazar                */
+/* Emprendedor: recibidas, detalle, responder                          */
 /* ------------------------------------------------------------------ */
 
 [ApiController]
@@ -248,13 +266,10 @@ public class CotizacionesController(AppDbContext db, IConfiguration config) : Co
 [Authorize(Roles = Roles.Emprendedor)]
 public class CotizacionesRecibidasController(AppDbContext db) : ControllerBase
 {
-    // Una cotización es del emprendedor si contiene bienes suyos.
     private IQueryable<Cotizacion> Mias(string run) =>
-        db.Cotizacion.ConDetalle().Where(c =>
-            c.Producto.Any(p => p.EmprendedorId == run) ||
-            c.Servicio.Any(s => s.EmprendedorId == run));
+        db.Cotizacion.ConDetalle().Where(c => c.EmprendedorId == run);
 
-    // GET /api/cotizaciones-recibidas?estado=Pendiente
+    // GET /api/cotizaciones-recibidas?estado=Solicitada
     [HttpGet]
     public async Task<ActionResult<List<CotizacionDto>>> Listar(
         [FromQuery] string? estado, CancellationToken ct)
@@ -285,8 +300,9 @@ public class CotizacionesRecibidasController(AppDbContext db) : ControllerBase
         return cotizacion is null ? NotFound() : cotizacion.ADto();
     }
 
-    // POST /api/cotizaciones-recibidas/5/responder   { "precio": 45000, "validezDias": 10 }
-    // También sirve para ajustar el precio mientras el cliente no acepte.
+    // POST /api/cotizaciones-recibidas/5/responder
+    // { "validezDias": 10, "items": [ { "tipo": "producto", "id": 3, "precioUnitario": 4500 } ] }
+    // "items" es opcional. También sirve para ajustar precios mientras el cliente no acepte.
     [HttpPost("{id:int}/responder")]
     public async Task<ActionResult<CotizacionDto>> Responder(
         int id, ResponderCotizacionDto dto, CancellationToken ct)
@@ -294,48 +310,60 @@ public class CotizacionesRecibidasController(AppDbContext db) : ControllerBase
         var run = User.Run();
         if (run is null) return Unauthorized();
 
-        if (dto.Precio < 1 || dto.Precio > 2_000_000_000)
-            return BadRequest(new { error = "El precio debe ser un entero mayor que cero." });
         if (dto.ValidezDias < 1 || dto.ValidezDias > 90)
             return BadRequest(new { error = "La validez debe estar entre 1 y 90 días." });
 
         var cotizacion = await Mias(run).FirstOrDefaultAsync(c => c.Idcotizacion == id, ct);
         if (cotizacion is null) return NotFound();
 
-        if (cotizacion.Estado is not (EstadosCotizacion.Pendiente or EstadosCotizacion.Respondida))
-            return Conflict(new { error = $"No se puede responder una cotización {cotizacion.Estado.ToLowerInvariant()}." });
+        if (cotizacion.Estado is not (EstadosCotizacion.Solicitada or EstadosCotizacion.Respondida))
+            return Conflict(new { error = $"No se puede responder una cotización en estado '{cotizacion.Estado}'." });
 
         var hoy = Fechas.Hoy();
         if (cotizacion.Validez < hoy)
         {
-            cotizacion.Estado = EstadosCotizacion.Vencida;
+            cotizacion.Estado = EstadosCotizacion.Expirada;
             await db.SaveChangesAsync(ct);
-            return Conflict(new { error = "La cotización venció y ya no se puede responder." });
+            return Conflict(new { error = "La cotización expiró y ya no se puede responder." });
         }
 
+        foreach (var ajuste in dto.Items ?? [])
+        {
+            if (ajuste.PrecioUnitario < 0 || ajuste.PrecioUnitario > 2_000_000_000)
+                return BadRequest(new { error = "El precio unitario debe ser un entero válido, desde 0." });
+
+            var tipo = ajuste.Tipo?.Trim().ToLowerInvariant();
+
+            if (tipo == "producto")
+            {
+                var fila = cotizacion.Cotiza.FirstOrDefault(i => i.ProductoId == ajuste.Id);
+                if (fila is null)
+                    return BadRequest(new { error = $"El producto {ajuste.Id} no está en esta cotización." });
+                fila.Preciounitario = ajuste.PrecioUnitario;
+            }
+            else if (tipo == "servicio")
+            {
+                var fila = cotizacion.Presupuesta.FirstOrDefault(i => i.ServicioId == ajuste.Id);
+                if (fila is null)
+                    return BadRequest(new { error = $"El servicio {ajuste.Id} no está en esta cotización." });
+                fila.Preciounitario = ajuste.PrecioUnitario;
+            }
+            else
+            {
+                return BadRequest(new { error = "El tipo de cada ítem debe ser 'producto' o 'servicio'." });
+            }
+        }
+
+        var total = cotizacion.Cotiza.Sum(i => (long)i.Cantidad * i.Preciounitario)
+                  + cotizacion.Presupuesta.Sum(i => (long)i.Cantidad * i.Preciounitario);
+        if (total > int.MaxValue)
+            return BadRequest(new { error = "El total supera el límite permitido." });
+
+        cotizacion.Precio = (int)total;
         cotizacion.Estado = EstadosCotizacion.Respondida;
-        cotizacion.Precio = dto.Precio;
         cotizacion.Validez = hoy.AddDays(dto.ValidezDias);
         cotizacion.FechaUltimoAjuste = hoy;
 
-        await db.SaveChangesAsync(ct);
-        return cotizacion.ADto();
-    }
-
-    // POST /api/cotizaciones-recibidas/5/rechazar
-    [HttpPost("{id:int}/rechazar")]
-    public async Task<ActionResult<CotizacionDto>> Rechazar(int id, CancellationToken ct)
-    {
-        var run = User.Run();
-        if (run is null) return Unauthorized();
-
-        var cotizacion = await Mias(run).FirstOrDefaultAsync(c => c.Idcotizacion == id, ct);
-        if (cotizacion is null) return NotFound();
-
-        if (cotizacion.Estado is not (EstadosCotizacion.Pendiente or EstadosCotizacion.Respondida))
-            return Conflict(new { error = $"No se puede rechazar una cotización {cotizacion.Estado.ToLowerInvariant()}." });
-
-        cotizacion.Estado = EstadosCotizacion.Cancelada;
         await db.SaveChangesAsync(ct);
         return cotizacion.ADto();
     }
@@ -345,7 +373,7 @@ public class CotizacionesRecibidasController(AppDbContext db) : ControllerBase
 /* Tarea automática: ciclo de vida                                     */
 /* ------------------------------------------------------------------ */
 
-// Cada cierto tiempo marca como "Vencida" toda cotización Pendiente o Respondida
+// Cada cierto tiempo marca como "Expirada" toda cotización Solicitada o Respondida
 // cuya fecha de validez ya pasó.
 // Configurable en appsettings: Cotizaciones:IntervaloMinutos (por defecto 60).
 public class CotizacionesVencimientoService(
@@ -380,13 +408,13 @@ public class CotizacionesVencimientoService(
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
             var hoy = Fechas.Hoy();
 
-            var vencidas = await db.Cotizacion
-                .Where(c => (c.Estado == EstadosCotizacion.Pendiente || c.Estado == EstadosCotizacion.Respondida)
+            var expiradas = await db.Cotizacion
+                .Where(c => (c.Estado == EstadosCotizacion.Solicitada || c.Estado == EstadosCotizacion.Respondida)
                             && c.Validez < hoy)
-                .ExecuteUpdateAsync(s => s.SetProperty(c => c.Estado, EstadosCotizacion.Vencida), ct);
+                .ExecuteUpdateAsync(s => s.SetProperty(c => c.Estado, EstadosCotizacion.Expirada), ct);
 
-            if (vencidas > 0)
-                log.LogInformation("Cotizaciones vencidas automáticamente: {Cantidad}", vencidas);
+            if (expiradas > 0)
+                log.LogInformation("Cotizaciones expiradas automáticamente: {Cantidad}", expiradas);
         }
         catch (OperationCanceledException)
         {

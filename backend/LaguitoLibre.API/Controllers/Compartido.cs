@@ -24,3 +24,11 @@ public static class Fechas
 {
     public static DateOnly Hoy() => DateOnly.FromDateTime(DateTime.Today);
 }
+
+// Son exactamente los que permite el CHECK de la tabla Venta.
+public static class EstadosVenta
+{
+    public const string Pendiente = "Pendiente";
+    public const string Pagada = "Pagada";
+    public const string Cancelada = "Cancelada";
+}

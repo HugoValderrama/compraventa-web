@@ -2,23 +2,34 @@ using LaguitoLibre.API.Data;
 using LaguitoLibre.API.Models;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.ModelBinding;
 using Microsoft.EntityFrameworkCore;
 
 namespace LaguitoLibre.API.Features;
 
 /* ------------------------------------------------------------------ */
-/* DTOs y utilidades                                                   */
+/* Estados y DTOs                                                      */
 /* ------------------------------------------------------------------ */
 
-public record SolicitarDevolucionDto(int VentaId, int ProductoId, string Motivo);
+// Son exactamente los que permite el CHECK de la tabla Devolucion.
+public static class EstadosDevolucion
+{
+    public const string Pendiente = "Pendiente";
+    public const string Aprobada = "Aprobada";
+    public const string Rechazada = "Rechazada";
+}
 
-public record AprobarDevolucionDto(int MontoReembolso);
+public record SolicitarDevolucionDto(int VentaId, int ProductoId, int Cantidad, string Motivo);
+
+// Si no se envía monto, se aprueba el que se calculó al solicitar.
+public record AprobarDevolucionDto(int? MontoReembolso);
 
 public record DevolucionDto(
     int Id,
-    string Estado,          // Solicitada | Aprobada | Rechazada
+    string Estado,
     string Motivo,
-    int MontoReembolso,     // 0 hasta que el admin apruebe
+    int Cantidad,
+    int MontoReembolso,
     int VentaId,
     int ProductoId,
     string ProductoNombre,
@@ -28,34 +39,29 @@ public record DevolucionDto(
 
 public static class DevolucionExtensions
 {
-    // Devolucion.Estado es bool? en la base: null = solicitada, true = aprobada, false = rechazada.
-    public static string EstadoTexto(this Devolucion d) => d.Estado switch
-    {
-        null => "Solicitada",
-        true => "Aprobada",
-        false => "Rechazada",
-    };
-
+    // El cliente de una devolución se obtiene a través de su venta.
     public static IQueryable<Devolucion> ConDetalle(this IQueryable<Devolucion> q) =>
         q.Include(d => d.Devuelve).ThenInclude(v => v.Producto)
-         .Include(d => d.Devuelve).ThenInclude(v => v.Cliente).ThenInclude(c => c.Usuario)
+         .Include(d => d.Devuelve).ThenInclude(v => v.Venta)
+            .ThenInclude(ve => ve.Cliente).ThenInclude(c => c.Usuario)
          .AsSplitQuery();
 
     public static DevolucionDto ADto(this Devolucion d)
     {
         var v = d.Devuelve.First();
-        var usuario = v.Cliente.Usuario;
+        var usuario = v.Venta.Cliente.Usuario;
 
         return new DevolucionDto(
             d.Iddevolucion,
-            d.EstadoTexto(),
+            d.Estado,
             d.Motivo,
+            d.Cantidad,
             d.Montoreembolso,
             v.VentaId,
             v.ProductoId,
             v.Producto.Nombre,
             v.Fecha,
-            v.ClienteId,
+            v.Venta.ClienteId,
             $"{usuario.Nombre1} {usuario.Apellido1}".Trim());
     }
 }
@@ -69,7 +75,8 @@ public static class DevolucionExtensions
 [Authorize(Roles = Roles.Cliente)]
 public class DevolucionesController(AppDbContext db, IConfiguration config) : ControllerBase
 {
-    // POST /api/devoluciones   { "ventaId": 1, "productoId": 3, "motivo": "Llegó roto" }
+    // POST /api/devoluciones
+    // { "ventaId": 1, "productoId": 3, "cantidad": 1, "motivo": "Llegó roto" }
     [HttpPost]
     public async Task<ActionResult<DevolucionDto>> Solicitar(
         SolicitarDevolucionDto dto, CancellationToken ct)
@@ -80,31 +87,57 @@ public class DevolucionesController(AppDbContext db, IConfiguration config) : Co
         var motivo = dto.Motivo?.Trim() ?? "";
         if (motivo.Length == 0)
             return BadRequest(new { error = "Indica el motivo de la devolución." });
-        if (motivo.Length > 100)
-            return BadRequest(new { error = "El motivo puede tener hasta 100 caracteres." });
+        if (motivo.Length > 150)
+            return BadRequest(new { error = "El motivo puede tener hasta 150 caracteres." });
+        if (dto.Cantidad < 1)
+            return BadRequest(new { error = "La cantidad debe ser al menos 1." });
 
-        // La compra debe existir y ser de este cliente.
-        var compra = await db.Compra.FirstOrDefaultAsync(
-            c => c.VentaId == dto.VentaId && c.ProductoId == dto.ProductoId && c.ClienteId == run, ct);
-        if (compra is null)
+        // La venta debe ser de este cliente y estar pagada.
+        var venta = await db.Venta.FirstOrDefaultAsync(
+            v => v.Idventa == dto.VentaId && v.ClienteId == run, ct);
+        if (venta is null)
             return NotFound(new { error = "No encontramos esa compra." });
+        if (venta.Estadopago != EstadosVenta.Pagada)
+            return Conflict(new { error = "Solo se pueden devolver compras pagadas." });
 
         var plazoDias = config.GetValue("Devoluciones:PlazoDias", 10);
-        if (compra.Fecha.AddDays(plazoDias) < DateTime.Now)
+        if (venta.Fechaventa.AddDays(plazoDias) < DateTime.Now)
             return Conflict(new { error = $"Pasó el plazo de {plazoDias} días para pedir la devolución." });
 
-        // No se acepta otra solicitud si ya hay una pendiente o aprobada para ese producto.
-        var yaExiste = await db.Devuelve.AnyAsync(
-            v => v.VentaId == dto.VentaId && v.ProductoId == dto.ProductoId && v.Devolucion.Estado != false, ct);
-        if (yaExiste)
-            return Conflict(new { error = "Ya existe una devolución en curso o aprobada para este producto." });
+        // El producto puede estar en varias filas de la compra (por variantes).
+        var filas = await db.Compra
+            .Where(c => c.VentaId == dto.VentaId && c.ProductoId == dto.ProductoId)
+            .ToListAsync(ct);
+        if (filas.Count == 0)
+            return NotFound(new { error = "Ese producto no es parte de la compra." });
 
-        var devolucion = new Devolucion { Motivo = motivo, Estado = null, Montoreembolso = 0 };
+        var comprada = filas.Sum(c => c.Cantidad);
+        var yaDevuelta = await db.Devuelve
+            .Where(v => v.VentaId == dto.VentaId
+                        && v.ProductoId == dto.ProductoId
+                        && v.Devolucion.Estado != EstadosDevolucion.Rechazada)
+            .SumAsync(v => (int?)v.Devolucion.Cantidad, ct) ?? 0;
+
+        var disponible = comprada - yaDevuelta;
+        if (dto.Cantidad > disponible)
+            return Conflict(new { error = $"Solo puedes devolver hasta {disponible} unidad(es) de este producto." });
+
+        // Reembolso = precio pagado por unidad x cantidad (promedio si hubo variantes con distinto precio).
+        var totalPagado = filas.Sum(c => (long)c.Cantidad * c.Preciounitario);
+        var precioPromedio = totalPagado / comprada;
+        var monto = precioPromedio * dto.Cantidad;
+
+        var devolucion = new Devolucion
+        {
+            Motivo = motivo,
+            Estado = EstadosDevolucion.Pendiente,
+            Cantidad = dto.Cantidad,
+            Montoreembolso = (int)monto,
+        };
         devolucion.Devuelve.Add(new Devuelve
         {
             ProductoId = dto.ProductoId,
             VentaId = dto.VentaId,
-            ClienteId = run,
             Fecha = Fechas.Hoy(),
         });
 
@@ -125,7 +158,7 @@ public class DevolucionesController(AppDbContext db, IConfiguration config) : Co
         if (run is null) return Unauthorized();
 
         var lista = await db.Devolucion.ConDetalle()
-            .Where(d => d.Devuelve.Any(v => v.ClienteId == run))
+            .Where(d => d.Devuelve.Any(v => v.Venta.ClienteId == run))
             .OrderByDescending(d => d.Iddevolucion)
             .ToListAsync(ct);
 
@@ -140,7 +173,7 @@ public class DevolucionesController(AppDbContext db, IConfiguration config) : Co
         if (run is null) return Unauthorized();
 
         var devolucion = await db.Devolucion.ConDetalle()
-            .FirstOrDefaultAsync(d => d.Iddevolucion == id && d.Devuelve.Any(v => v.ClienteId == run), ct);
+            .FirstOrDefaultAsync(d => d.Iddevolucion == id && d.Devuelve.Any(v => v.Venta.ClienteId == run), ct);
 
         return devolucion is null ? NotFound() : devolucion.ADto();
     }
@@ -155,7 +188,7 @@ public class DevolucionesController(AppDbContext db, IConfiguration config) : Co
 [Authorize(Roles = Roles.Admin)]
 public class DevolucionesAdminController(AppDbContext db) : ControllerBase
 {
-    // GET /api/admin/devoluciones?estado=solicitada|aprobada|rechazada
+    // GET /api/admin/devoluciones?estado=pendiente|aprobada|rechazada
     [HttpGet]
     public async Task<ActionResult<List<DevolucionDto>>> Listar(
         [FromQuery] string? estado, CancellationToken ct)
@@ -164,9 +197,9 @@ public class DevolucionesAdminController(AppDbContext db) : ControllerBase
 
         consulta = estado?.Trim().ToLowerInvariant() switch
         {
-            "solicitada" => consulta.Where(d => d.Estado == null),
-            "aprobada" => consulta.Where(d => d.Estado == true),
-            "rechazada" => consulta.Where(d => d.Estado == false),
+            "pendiente" or "solicitada" => consulta.Where(d => d.Estado == EstadosDevolucion.Pendiente),
+            "aprobada" => consulta.Where(d => d.Estado == EstadosDevolucion.Aprobada),
+            "rechazada" => consulta.Where(d => d.Estado == EstadosDevolucion.Rechazada),
             _ => consulta,
         };
 
@@ -184,30 +217,32 @@ public class DevolucionesAdminController(AppDbContext db) : ControllerBase
         return devolucion is null ? NotFound() : devolucion.ADto();
     }
 
-    // POST /api/admin/devoluciones/5/aprobar   { "montoReembolso": 12000 }
-    // El monto lo define el admin y no puede superar el total de la venta.
+    // POST /api/admin/devoluciones/5/aprobar
+    // Sin cuerpo: se aprueba el monto calculado. Con { "montoReembolso": 3000 }: se cambia el monto
+    // (entre 1 y el total de la venta).
     [HttpPost("{id:int}/aprobar")]
     public async Task<ActionResult<DevolucionDto>> Aprobar(
-        int id, AprobarDevolucionDto dto, CancellationToken ct)
+        int id,
+        [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] AprobarDevolucionDto? dto,
+        CancellationToken ct)
     {
         var devolucion = await db.Devolucion.ConDetalle()
             .FirstOrDefaultAsync(d => d.Iddevolucion == id, ct);
         if (devolucion is null) return NotFound();
 
-        if (devolucion.Estado is not null)
-            return Conflict(new { error = $"La devolución ya fue resuelta ({devolucion.EstadoTexto().ToLowerInvariant()})." });
+        if (devolucion.Estado != EstadosDevolucion.Pendiente)
+            return Conflict(new { error = $"La devolución ya fue resuelta ({devolucion.Estado.ToLowerInvariant()})." });
 
-        var ventaId = devolucion.Devuelve.First().VentaId;
-        var totalVenta = await db.Venta
-            .Where(v => v.Idventa == ventaId)
-            .Select(v => v.Totalconiva)
-            .FirstOrDefaultAsync(ct);
+        if (dto?.MontoReembolso is { } monto)
+        {
+            var totalVenta = devolucion.Devuelve.First().Venta.Totalconiva;
+            if (monto < 1 || monto > totalVenta)
+                return BadRequest(new { error = $"El monto debe estar entre 1 y el total de la venta ({totalVenta})." });
 
-        if (dto.MontoReembolso < 1 || dto.MontoReembolso > totalVenta)
-            return BadRequest(new { error = $"El monto debe estar entre 1 y el total de la venta ({totalVenta})." });
+            devolucion.Montoreembolso = monto;
+        }
 
-        devolucion.Estado = true;
-        devolucion.Montoreembolso = dto.MontoReembolso;
+        devolucion.Estado = EstadosDevolucion.Aprobada;
         await db.SaveChangesAsync(ct);
 
         return devolucion.ADto();
@@ -221,10 +256,10 @@ public class DevolucionesAdminController(AppDbContext db) : ControllerBase
             .FirstOrDefaultAsync(d => d.Iddevolucion == id, ct);
         if (devolucion is null) return NotFound();
 
-        if (devolucion.Estado is not null)
-            return Conflict(new { error = $"La devolución ya fue resuelta ({devolucion.EstadoTexto().ToLowerInvariant()})." });
+        if (devolucion.Estado != EstadosDevolucion.Pendiente)
+            return Conflict(new { error = $"La devolución ya fue resuelta ({devolucion.Estado.ToLowerInvariant()})." });
 
-        devolucion.Estado = false;
+        devolucion.Estado = EstadosDevolucion.Rechazada;
         await db.SaveChangesAsync(ct);
 
         return devolucion.ADto();
