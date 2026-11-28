@@ -16,4 +16,6 @@ public partial class Comuna
     public virtual ICollection<Codigopostal> Codigopostal { get; set; } = new List<Codigopostal>();
 
     public virtual Provincia IdProvinciaNavigation { get; set; } = null!;
+
+    public virtual ICollection<Servicio> Servicio { get; set; } = new List<Servicio>();
 }

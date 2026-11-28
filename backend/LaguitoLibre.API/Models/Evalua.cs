@@ -5,19 +5,13 @@ namespace LaguitoLibre.API.Models;
 
 public partial class Evalua
 {
-    public string UsuarioId { get; set; } = null!;
-
     public int CalificacionId { get; set; }
 
     public int VentaId { get; set; }
 
     public int ServicioId { get; set; }
 
+    public virtual Adquiere Adquiere { get; set; } = null!;
+
     public virtual Calificacion Calificacion { get; set; } = null!;
-
-    public virtual Servicio Servicio { get; set; } = null!;
-
-    public virtual Usuario Usuario { get; set; } = null!;
-
-    public virtual Venta Venta { get; set; } = null!;
 }

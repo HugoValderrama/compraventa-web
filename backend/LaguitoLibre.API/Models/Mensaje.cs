@@ -13,5 +13,15 @@ public partial class Mensaje
 
     public bool Leido { get; set; }
 
-    public virtual ICollection<Interactua> Interactua { get; set; } = new List<Interactua>();
+    public string EmisorId { get; set; } = null!;
+
+    public string ReceptorId { get; set; } = null!;
+
+    public int? VentaId { get; set; }
+
+    public virtual Usuario Emisor { get; set; } = null!;
+
+    public virtual Usuario Receptor { get; set; } = null!;
+
+    public virtual Venta? Venta { get; set; }
 }

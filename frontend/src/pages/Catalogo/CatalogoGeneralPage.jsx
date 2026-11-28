@@ -26,7 +26,13 @@ import {
   obtenerCategorias,
   pesos,
 } from './catalogo.js'
-import { cargarDeseos, guardarDeseo, quitarDeseo, suscribirDeseos } from '../ListaDeseos/listaDeseos.js'
+import {
+  cargarDeseos,
+  guardarDeseoApi,
+  obtenerDeseosApi,
+  quitarDeseoApi,
+  suscribirDeseos,
+} from '../ListaDeseos/listaDeseos.js'
 import { agregarAlCarrito, cargarCarrito, suscribirCarrito } from '../Carrito/carrito.js'
 
 // Coloca este archivo y catalogo.js juntos en src/pages/Catalogo/.
@@ -222,7 +228,14 @@ export default function CatalogoGeneralPage() {
   const categorias = obtenerCategorias(datos.productos)
   const filtrosInvalidos = Object.keys(filtros.errores).length > 0
   const hayFiltros = ['q', 'categoria', 'precioMin', 'precioMax', 'calificacion'].some((campo) => Boolean(parametros.get(campo)))
-  const idsDeseos = new Set(deseos.items.map((item) => item.id))
+  const idsDeseos = new Set(
+      deseos.items.flatMap((item) => [String(item.id), String(item.idBien)])
+  )
+  React.useEffect(() => {
+    obtenerDeseosApi()
+        .then(() => setDeseos(cargarDeseos()))
+        .catch(() => {}) // Si no hay sesión iniciada, mantiene el estado actual sin romper la vista
+  }, [])
 
   // Un enlace con una categoría inexistente permanece seleccionable y muestra cero resultados.
   if (filtros.categoria && !categorias.includes(filtros.categoria)) categorias.unshift(filtros.categoria)
@@ -247,14 +260,27 @@ export default function CatalogoGeneralPage() {
     }
   }
 
-  const alternarDeseo = (id) => {
+  const alternarDeseo = async (id) => {
     try {
-      const actuales = cargarDeseos()
-      if (actuales.error) throw new Error(actuales.error)
-      const guardado = actuales.items.some((item) => item.id === id)
-      setDeseos(guardado ? quitarDeseo(id) : guardarDeseo(id))
-      setAvisoDeseos({ mensaje: guardado ? 'Producto eliminado de tus deseos.' : 'Producto guardado en tus deseos.', severidad: 'success' })
+      const guardado = idsDeseos.has(String(id))
+      const idNumerico = Number(String(id).replace(/^(producto|servicio)-/, ''))
+
+      if (guardado) {
+        await quitarDeseoApi(idNumerico, 'producto')
+      } else {
+        await guardarDeseoApi(idNumerico, 'producto')
+      }
+
+      // Refresca la lista desde PostgreSQL y actualiza el botón
+      await obtenerDeseosApi()
+      setDeseos(cargarDeseos())
+
+      setAvisoDeseos({
+        mensaje: guardado ? 'Producto eliminado de tus deseos.' : 'Producto guardado en tus deseos.',
+        severidad: 'success',
+      })
     } catch (error) {
+      // Si el backend dice que el producto está inactivo o no hay sesión, muestra la alerta roja
       setAvisoDeseos({ mensaje: error.message, severidad: 'error' })
     }
   }

@@ -11,7 +11,7 @@ public partial class Servicio
 
     public string? Descripcion { get; set; }
 
-    public bool? Restriccionedad { get; set; }
+    public int Edadminima { get; set; }
 
     public string EmprendedorId { get; set; } = null!;
 
@@ -23,6 +23,8 @@ public partial class Servicio
 
     public bool Activo { get; set; }
 
+    public int Precio { get; set; }
+
     public virtual ICollection<Adquiere> Adquiere { get; set; } = new List<Adquiere>();
 
     public virtual ICollection<Averigua> Averigua { get; set; } = new List<Averigua>();
@@ -31,11 +33,11 @@ public partial class Servicio
 
     public virtual Emprendedor Emprendedor { get; set; } = null!;
 
-    public virtual ICollection<Evalua> Evalua { get; set; } = new List<Evalua>();
+    public virtual ICollection<Presupuesta> Presupuesta { get; set; } = new List<Presupuesta>();
 
     public virtual ICollection<Categoria> Categoria { get; set; } = new List<Categoria>();
 
     public virtual ICollection<Cliente> Cliente { get; set; } = new List<Cliente>();
 
-    public virtual ICollection<Cotizacion> Cotizacion { get; set; } = new List<Cotizacion>();
+    public virtual ICollection<Comuna> Comuna { get; set; } = new List<Comuna>();
 }
