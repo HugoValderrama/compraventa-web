@@ -14,7 +14,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("LaguitoLibre.API")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+fb2a4f981021473c3b1b29517aec0b58a0ca9e6a")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+47767e053d0fdf029fcdb816123aed8c62f6aa63")]
 [assembly: System.Reflection.AssemblyProductAttribute("LaguitoLibre.API")]
 [assembly: System.Reflection.AssemblyTitleAttribute("LaguitoLibre.API")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]

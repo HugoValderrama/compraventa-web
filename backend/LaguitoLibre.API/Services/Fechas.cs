@@ -24,6 +24,42 @@ public static class Fechas
         }
     }
 
+    // Zona horaria de Chile (si el servidor no la tiene, usa la local).
+    private static TimeZoneInfo ZonaChile()
+    {
+        try { return TimeZoneInfo.FindSystemTimeZoneById("America/Santiago"); }
+        catch (TimeZoneNotFoundException) { return TimeZoneInfo.Local; }
+        catch (InvalidTimeZoneException) { return TimeZoneInfo.Local; }
+    }
+
+    // oferta.fechainicio / fechafin son TIMESTAMPTZ: npgsql exige DateTime en UTC.
+    // Inicio = 00:00 (hora de Chile) del día elegido.
+    public static DateTime InicioUtc(DateOnly dia)
+    {
+        var zona = ZonaChile();
+        var local = dia.ToDateTime(TimeOnly.MinValue, DateTimeKind.Unspecified);
+        // En Chile el cambio de hora ocurre a las 00:00: esa hora puede no existir.
+        if (zona.IsInvalidTime(local)) local = local.AddHours(1);
+        return DateTime.SpecifyKind(TimeZoneInfo.ConvertTimeToUtc(local, zona), DateTimeKind.Utc);
+    }
+
+    // Fin = 23:59:59 (hora de Chile) del día elegido: la oferta dura todo ese día.
+    public static DateTime FinUtc(DateOnly dia)
+    {
+        var zona = ZonaChile();
+        var local = dia.ToDateTime(new TimeOnly(23, 59, 59), DateTimeKind.Unspecified);
+        return DateTime.SpecifyKind(TimeZoneInfo.ConvertTimeToUtc(local, zona), DateTimeKind.Utc);
+    }
+
+    // Día (hora de Chile) de un instante guardado en la base.
+    public static DateOnly DiaChile(DateTime momento)
+    {
+        var utc = momento.Kind == DateTimeKind.Local
+            ? momento.ToUniversalTime()
+            : DateTime.SpecifyKind(momento, DateTimeKind.Utc);
+        return DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(utc, ZonaChile()));
+    }
+
     public static string Texto(DateOnly fecha) =>
         fecha.ToString(Formato, CultureInfo.InvariantCulture);
 

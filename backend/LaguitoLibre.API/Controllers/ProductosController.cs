@@ -10,7 +10,8 @@ namespace LaguitoLibre.API.Controllers;
 
 // "Mis productos" con variantes.
 //   variante = fila de inventario (inventario.nombre) + stock en contiene (inventario_id, producto_id)
-//   precio, fotos, envío, tipo de variante y SKU -> columna producto.caracteristicas (jsonb)
+//   precio -> columna producto.precio; edad -> producto.edadminima (0 = sin restricción)
+//   fotos, envío, tipo de variante y SKU -> columna producto.caracteristicas (jsonb)
 [Route("api")]
 public class ProductosController : EmprendedorControllerBase
 {
@@ -78,7 +79,8 @@ public class ProductosController : EmprendedorControllerBase
         {
             Nombre = datos.Nombre!.Trim(),
             Descripcion = datos.Descripcion!.Trim(),
-            Restriccionedad = datos.RestriccionEdad,
+            Edadminima = datos.RestriccionEdad ? Edad.Mayores : 0,
+            Precio = datos.Precio,
             EmprendedorId = run,
             Fechainicio = Fechas.Hoy(),
             Fechafin = null,
@@ -129,7 +131,7 @@ public class ProductosController : EmprendedorControllerBase
             errores["categoria"] = new[] { "La categoría no existe." };
 
         // Una oferta vigente o futura debe seguir siendo más barata que el precio normal.
-        if (producto.Rebaja.Any(r => r.Activo && r.Oferta.Fechafin >= hoy && r.Precio >= datos.Precio))
+        if (producto.Rebaja.Any(r => r.Activo && Fechas.DiaChile(r.Oferta.Fechafin) >= hoy && r.Precio >= datos.Precio))
             errores["precio"] = new[] { "El precio debe ser mayor que el de la oferta vigente o programada." };
 
         if (errores.Count > 0) return Invalido(errores);
@@ -138,7 +140,8 @@ public class ProductosController : EmprendedorControllerBase
 
         producto.Nombre = datos.Nombre!.Trim();
         producto.Descripcion = datos.Descripcion!.Trim();
-        producto.Restriccionedad = datos.RestriccionEdad;
+        producto.Edadminima = Edad.Aplicar(producto.Edadminima, datos.RestriccionEdad);
+        producto.Precio = datos.Precio;
         producto.Activo = datos.Activo;
 
         if (!producto.Categoria.Any(c => c.Idcategoria == categoria!.Idcategoria))
@@ -214,12 +217,13 @@ public class ProductosController : EmprendedorControllerBase
         if (error != null) return error;
 
         var producto = await Db.Producto
-            .Include(p => p.Contiene).ThenInclude(c => c.Carrito)
+            .Include(p => p.Contiene)
+            .Include(p => p.Carrito)
             .Include(p => p.Rebaja)
             .Include(p => p.Consulta)
             .Include(p => p.Categoria)
             .Include(p => p.Cliente)
-            .Include(p => p.Cotizacion)
+            .Include(p => p.Cotiza)
             .AsSplitQuery()
             .FirstOrDefaultAsync(p => p.Idbien == id);
 
@@ -241,13 +245,13 @@ public class ProductosController : EmprendedorControllerBase
         var idsInventario = producto.Contiene.Select(c => c.InventarioId).ToList();
         var idsOferta = producto.Rebaja.Select(r => r.OfertaId).ToList();
 
-        Db.Carrito.RemoveRange(producto.Contiene.SelectMany(c => c.Carrito));
+        Db.Carrito.RemoveRange(producto.Carrito);
         Db.Contiene.RemoveRange(producto.Contiene);
         Db.Rebaja.RemoveRange(producto.Rebaja);
         Db.Consulta.RemoveRange(producto.Consulta);
         producto.Categoria.Clear();
         producto.Cliente.Clear();
-        producto.Cotizacion.Clear();
+        Db.Cotiza.RemoveRange(producto.Cotiza);
         Db.Producto.Remove(producto);
         await Db.SaveChangesAsync();
 
@@ -289,7 +293,6 @@ public class ProductosController : EmprendedorControllerBase
     {
         var extra = new ProductoExtra
         {
-            Precio = d.Precio,
             TipoVariante = string.IsNullOrWhiteSpace(d.TipoVariante) ? "Tamaño" : d.TipoVariante.Trim(),
             Fotos = (d.Fotos ?? new List<string>()).Select(f => f.Trim()).ToList(),
             Skus = skus,
@@ -317,7 +320,7 @@ public class ProductosController : EmprendedorControllerBase
         var extra = BienJson.Leer<ProductoExtra>(p.Caracteristicas);
 
         var oferta = p.Rebaja
-            .Where(r => r.Activo && r.Oferta.Fechafin >= hoy)
+            .Where(r => r.Activo && Fechas.DiaChile(r.Oferta.Fechafin) >= hoy)
             .OrderBy(r => r.Oferta.Fechainicio)
             .FirstOrDefault();
 
@@ -328,7 +331,7 @@ public class ProductosController : EmprendedorControllerBase
             Nombre = p.Nombre,
             Descripcion = p.Descripcion ?? "",
             Categoria = p.Categoria.Select(c => c.Nombre).FirstOrDefault() ?? "",
-            Precio = extra.Precio,
+            Precio = p.Precio,
             TipoVariante = extra.TipoVariante,
             Variantes = p.Contiene
                 .OrderBy(c => c.InventarioId)
@@ -349,16 +352,19 @@ public class ProductosController : EmprendedorControllerBase
                 CostoEnvio = extra.Envio.CostoEnvio,
                 DiasPreparacion = extra.Envio.DiasPreparacion,
             },
-            RestriccionEdad = p.Restriccionedad ?? false,
+            RestriccionEdad = Edad.EsRestringido(p.Edadminima),
             Activo = p.Activo,
             Oferta = oferta == null
                 ? null
                 : new OfertaResumen
                 {
-                    FechaInicio = Fechas.Texto(oferta.Oferta.Fechainicio),
-                    FechaFin = Fechas.Texto(oferta.Oferta.Fechafin),
+                    FechaInicio = Fechas.Texto(Fechas.DiaChile(oferta.Oferta.Fechainicio)),
+                    FechaFin = Fechas.Texto(Fechas.DiaChile(oferta.Oferta.Fechafin)),
                     PrecioOferta = oferta.Precio,
-                    EstadoOferta = Fechas.EstadoOferta(oferta.Oferta.Fechainicio, oferta.Oferta.Fechafin, oferta.Activo, hoy),
+                    EstadoOferta = Fechas.EstadoOferta(
+                        Fechas.DiaChile(oferta.Oferta.Fechainicio),
+                        Fechas.DiaChile(oferta.Oferta.Fechafin),
+                        oferta.Activo, hoy),
                 },
         };
     }

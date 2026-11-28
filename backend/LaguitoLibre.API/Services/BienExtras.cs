@@ -2,9 +2,21 @@ using System.Text.Json;
 
 namespace LaguitoLibre.API.Services;
 
-// Las tablas producto y servicio NO tienen columnas para precio, fotos, envío, etc.
-// Esos datos se guardan en su columna "caracteristicas" (jsonb) con estas formas.
-// Así no hace falta tocar la base de datos ni crear migraciones.
+// producto y servicio tienen columnas propias para precio (precio) y edad (edadminima).
+// Lo que no tiene columna (fotos, envío, modalidad, cupos, etc.) se guarda en
+// "caracteristicas" (jsonb) con estas formas.
+
+// edadminima es un entero: 0 = sin restricción. El frontend solo distingue "mayores de 18".
+public static class Edad
+{
+    public const int Mayores = 18;
+
+    public static bool EsRestringido(int edadMinima) => edadMinima >= Mayores;
+
+    // Cambia solo lo necesario para no pisar edades intermedias (por ejemplo 12).
+    public static int Aplicar(int actual, bool restringido) =>
+        restringido ? Math.Max(actual, Mayores) : (actual >= Mayores ? 0 : actual);
+}
 
 public class EnvioExtra
 {
@@ -16,7 +28,6 @@ public class EnvioExtra
 
 public class ProductoExtra
 {
-    public int Precio { get; set; }
     public string TipoVariante { get; set; } = "Tamaño";
     public List<string> Fotos { get; set; } = new();
     public Dictionary<string, string> Caracteristicas { get; set; } = new();
@@ -32,7 +43,6 @@ public class ServicioExtra
     public string Ubicacion { get; set; } = "";
     public string Duracion { get; set; } = "";
     public int Cupos { get; set; }
-    public int Precio { get; set; }
     public string UnidadCobro { get; set; } = "";
     public string DiasHorario { get; set; } = "";
     public string? ProximaFecha { get; set; }

@@ -10,7 +10,8 @@ namespace LaguitoLibre.API.Controllers;
 
 // "Mis servicios".
 //   servicio.activo  <-> estado Activo / Pausado
-//   modalidad, precio, cupos, horario, etc. -> columna servicio.caracteristicas (jsonb)
+//   precio -> columna servicio.precio; edad -> servicio.edadminima (0 = sin restricción)
+//   modalidad, cupos, horario, etc. -> columna servicio.caracteristicas (jsonb)
 [Route("api")]
 public class ServiciosController : EmprendedorControllerBase
 {
@@ -79,7 +80,8 @@ public class ServiciosController : EmprendedorControllerBase
         {
             Nombre = datos.Nombre!.Trim(),
             Descripcion = datos.Descripcion!.Trim(),
-            Restriccionedad = datos.RestriccionEdad == SoloMayores,
+            Edadminima = datos.RestriccionEdad == SoloMayores ? Edad.Mayores : 0,
+            Precio = datos.Precio,
             EmprendedorId = run,
             Fechainicio = Fechas.Hoy(),
             Fechafin = null,
@@ -111,14 +113,15 @@ public class ServiciosController : EmprendedorControllerBase
         if (categoria == null && !errores.ContainsKey("categoria"))
             errores["categoria"] = new[] { "La categoría no existe." };
 
-        if (servicio.Descuenta.Any(d => d.Oferta.Fechafin >= hoy && d.Precio >= datos.Precio))
+        if (servicio.Descuenta.Any(d => Fechas.DiaChile(d.Oferta.Fechafin) >= hoy && d.Precio >= datos.Precio))
             errores["precio"] = new[] { "El precio debe ser mayor que el de la oferta vigente o programada." };
 
         if (errores.Count > 0) return Invalido(errores);
 
         servicio.Nombre = datos.Nombre!.Trim();
         servicio.Descripcion = datos.Descripcion!.Trim();
-        servicio.Restriccionedad = datos.RestriccionEdad == SoloMayores;
+        servicio.Edadminima = Edad.Aplicar(servicio.Edadminima, datos.RestriccionEdad == SoloMayores);
+        servicio.Precio = datos.Precio;
         servicio.Caracteristicas = BienJson.Escribir(ConstruirExtra(datos));
 
         if (!servicio.Categoria.Any(c => c.Idcategoria == categoria!.Idcategoria))
@@ -162,7 +165,7 @@ public class ServiciosController : EmprendedorControllerBase
             .Include(s => s.Averigua)
             .Include(s => s.Categoria)
             .Include(s => s.Cliente)
-            .Include(s => s.Cotizacion)
+            .Include(s => s.Presupuesta)
             .AsSplitQuery()
             .FirstOrDefaultAsync(s => s.Idbien == id);
 
@@ -186,7 +189,7 @@ public class ServiciosController : EmprendedorControllerBase
         Db.Averigua.RemoveRange(servicio.Averigua);
         servicio.Categoria.Clear();
         servicio.Cliente.Clear();
-        servicio.Cotizacion.Clear();
+        Db.Presupuesta.RemoveRange(servicio.Presupuesta);
         Db.Servicio.Remove(servicio);
         await Db.SaveChangesAsync();
 
@@ -222,7 +225,6 @@ public class ServiciosController : EmprendedorControllerBase
         Ubicacion = d.Ubicacion!.Trim(),
         Duracion = d.Duracion!.Trim(),
         Cupos = d.Cupos,
-        Precio = d.Precio,
         UnidadCobro = d.UnidadCobro!.Trim(),
         DiasHorario = d.DiasHorario!.Trim(),
         ProximaFecha = string.IsNullOrWhiteSpace(d.ProximaFecha) ? null : d.ProximaFecha.Trim(),
@@ -237,7 +239,7 @@ public class ServiciosController : EmprendedorControllerBase
         var extra = BienJson.Leer<ServicioExtra>(s.Caracteristicas);
 
         var oferta = s.Descuenta
-            .Where(d => d.Oferta.Fechafin >= hoy)
+            .Where(d => Fechas.DiaChile(d.Oferta.Fechafin) >= hoy)
             .OrderBy(d => d.Oferta.Fechainicio)
             .FirstOrDefault();
 
@@ -252,10 +254,10 @@ public class ServiciosController : EmprendedorControllerBase
             Ubicacion = extra.Ubicacion,
             Duracion = extra.Duracion,
             Cupos = extra.Cupos,
-            Precio = extra.Precio,
+            Precio = s.Precio,
             UnidadCobro = extra.UnidadCobro,
             Estado = s.Activo ? "Activo" : "Pausado",
-            RestriccionEdad = s.Restriccionedad == true ? SoloMayores : SinRestriccion,
+            RestriccionEdad = Edad.EsRestringido(s.Edadminima) ? SoloMayores : SinRestriccion,
             DiasHorario = extra.DiasHorario,
             ProximaFecha = extra.ProximaFecha ?? "",
             PermiteCotizacion = extra.PermiteCotizacion,
@@ -266,10 +268,13 @@ public class ServiciosController : EmprendedorControllerBase
                 ? null
                 : new OfertaResumen
                 {
-                    FechaInicio = Fechas.Texto(oferta.Oferta.Fechainicio),
-                    FechaFin = Fechas.Texto(oferta.Oferta.Fechafin),
+                    FechaInicio = Fechas.Texto(Fechas.DiaChile(oferta.Oferta.Fechainicio)),
+                    FechaFin = Fechas.Texto(Fechas.DiaChile(oferta.Oferta.Fechafin)),
                     PrecioOferta = oferta.Precio,
-                    EstadoOferta = Fechas.EstadoOferta(oferta.Oferta.Fechainicio, oferta.Oferta.Fechafin, true, hoy),
+                    EstadoOferta = Fechas.EstadoOferta(
+                        Fechas.DiaChile(oferta.Oferta.Fechainicio),
+                        Fechas.DiaChile(oferta.Oferta.Fechafin),
+                        true, hoy),
                 },
         };
     }

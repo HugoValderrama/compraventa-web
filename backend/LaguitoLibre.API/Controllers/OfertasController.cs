@@ -35,7 +35,7 @@ public class OfertasController : EmprendedorControllerBase
                 r.OfertaId,
                 BienId = r.ProductoId,
                 r.Producto.Nombre,
-                r.Producto.Caracteristicas,
+                PrecioNormal = r.Producto.Precio,
                 r.Precio,
                 r.Activo,
                 r.Oferta.Fechainicio,
@@ -51,7 +51,7 @@ public class OfertasController : EmprendedorControllerBase
                 d.OfertaId,
                 BienId = d.ServicioId,
                 d.Servicio.Nombre,
-                d.Servicio.Caracteristicas,
+                PrecioNormal = d.Servicio.Precio,
                 d.Precio,
                 d.Oferta.Fechainicio,
                 d.Oferta.Fechafin,
@@ -60,11 +60,11 @@ public class OfertasController : EmprendedorControllerBase
 
         var ofertas = deProductos
             .Select(r => Armar(r.OfertaId, "producto", r.BienId, r.Nombre,
-                BienJson.Leer<ProductoExtra>(r.Caracteristicas).Precio, r.Precio,
-                r.Fechainicio, r.Fechafin, r.Activo, hoy))
+                r.PrecioNormal, r.Precio,
+                Fechas.DiaChile(r.Fechainicio), Fechas.DiaChile(r.Fechafin), r.Activo, hoy))
             .Concat(deServicios.Select(d => Armar(d.OfertaId, "servicio", d.BienId, d.Nombre,
-                BienJson.Leer<ServicioExtra>(d.Caracteristicas).Precio, d.Precio,
-                d.Fechainicio, d.Fechafin, true, hoy)))
+                d.PrecioNormal, d.Precio,
+                Fechas.DiaChile(d.Fechainicio), Fechas.DiaChile(d.Fechafin), true, hoy)))
             .OrderByDescending(o => o.FechaInicio).ThenByDescending(o => o.Id)
             .ToList();
 
@@ -96,7 +96,7 @@ public class OfertasController : EmprendedorControllerBase
             if (producto.EmprendedorId != run) return Forbid();
             if (!producto.Activo)
                 return Problem(detail: "No puedes crear ofertas para un producto inactivo.", statusCode: 409);
-            precioNormal = BienJson.Leer<ProductoExtra>(producto.Caracteristicas).Precio;
+            precioNormal = producto.Precio;
         }
         else
         {
@@ -105,7 +105,7 @@ public class OfertasController : EmprendedorControllerBase
             if (servicio.EmprendedorId != run) return Forbid();
             if (!servicio.Activo)
                 return Problem(detail: "No puedes crear ofertas para un servicio pausado.", statusCode: 409);
-            precioNormal = BienJson.Leer<ServicioExtra>(servicio.Caracteristicas).Precio;
+            precioNormal = servicio.Precio;
         }
 
         if (datos.PrecioOferta >= precioNormal)
@@ -117,7 +117,7 @@ public class OfertasController : EmprendedorControllerBase
         if (await HaySolape(tipo, datos.BienId, inicio, fin, 0))
             return Problem(detail: "Ya existe una oferta que se cruza con esas fechas.", statusCode: 409);
 
-        var oferta = new Oferta { Fechainicio = inicio, Fechafin = fin };
+        var oferta = new Oferta { Fechainicio = Fechas.InicioUtc(inicio), Fechafin = Fechas.FinUtc(fin) };
         if (tipo == "producto")
             oferta.Rebaja.Add(new Rebaja { ProductoId = datos.BienId, Precio = datos.PrecioOferta, Activo = true });
         else
@@ -153,7 +153,7 @@ public class OfertasController : EmprendedorControllerBase
         if (duenio != run) return Forbid();
 
         var hoy = Fechas.Hoy();
-        if (oferta.Fechafin < hoy)
+        if (Fechas.DiaChile(oferta.Fechafin) < hoy)
             return Problem(detail: "Una oferta finalizada no se puede modificar.", statusCode: 409);
 
         var errores = ValidarFechasYPrecio(datos, hoy, out var inicio, out var fin);
@@ -162,9 +162,7 @@ public class OfertasController : EmprendedorControllerBase
         var tipo = rebaja != null ? "producto" : "servicio";
         var bienId = rebaja != null ? rebaja.ProductoId : descuenta!.ServicioId;
         var nombre = rebaja != null ? rebaja.Producto.Nombre : descuenta!.Servicio.Nombre;
-        var precioNormal = rebaja != null
-            ? BienJson.Leer<ProductoExtra>(rebaja.Producto.Caracteristicas).Precio
-            : BienJson.Leer<ServicioExtra>(descuenta!.Servicio.Caracteristicas).Precio;
+        var precioNormal = rebaja != null ? rebaja.Producto.Precio : descuenta!.Servicio.Precio;
 
         if (datos.PrecioOferta >= precioNormal)
             return Invalido(new Dictionary<string, string[]>
@@ -175,8 +173,8 @@ public class OfertasController : EmprendedorControllerBase
         if (await HaySolape(tipo, bienId, inicio, fin, id))
             return Problem(detail: "Ya existe otra oferta que se cruza con esas fechas.", statusCode: 409);
 
-        oferta.Fechainicio = inicio;
-        oferta.Fechafin = fin;
+        oferta.Fechainicio = Fechas.InicioUtc(inicio);
+        oferta.Fechafin = Fechas.FinUtc(fin);
         if (rebaja != null) rebaja.Precio = datos.PrecioOferta;
         if (descuenta != null) descuenta.Precio = datos.PrecioOferta;
         await Db.SaveChangesAsync();
@@ -219,14 +217,20 @@ public class OfertasController : EmprendedorControllerBase
 
     // ¿El bien ya tiene otra oferta cuyo rango de fechas se cruza con [inicio, fin]?
     // excluirOferta = 0 al crear; el id de la oferta al editarla.
-    private Task<bool> HaySolape(string tipo, int bienId, DateOnly inicio, DateOnly fin, int excluirOferta) =>
-        tipo == "producto"
+    private Task<bool> HaySolape(string tipo, int bienId, DateOnly inicio, DateOnly fin, int excluirOferta)
+    {
+        // oferta.fechainicio/fechafin son TIMESTAMPTZ: se compara contra el rango completo de los días.
+        var desde = Fechas.InicioUtc(inicio);
+        var hasta = Fechas.FinUtc(fin);
+
+        return tipo == "producto"
             ? Db.Rebaja.AnyAsync(r =>
                 r.ProductoId == bienId && r.Activo && r.OfertaId != excluirOferta &&
-                r.Oferta.Fechainicio <= fin && r.Oferta.Fechafin >= inicio)
+                r.Oferta.Fechainicio <= hasta && r.Oferta.Fechafin >= desde)
             : Db.Descuenta.AnyAsync(d =>
                 d.ServicioId == bienId && d.OfertaId != excluirOferta &&
-                d.Oferta.Fechainicio <= fin && d.Oferta.Fechafin >= inicio);
+                d.Oferta.Fechainicio <= hasta && d.Oferta.Fechafin >= desde);
+    }
 
     private static Dictionary<string, string[]> ValidarFechasYPrecio(
         OfertaEntrada d, DateOnly hoy, out DateOnly inicio, out DateOnly fin)

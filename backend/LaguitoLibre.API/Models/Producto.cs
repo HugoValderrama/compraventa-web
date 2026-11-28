@@ -11,7 +11,7 @@ public partial class Producto
 
     public string? Descripcion { get; set; }
 
-    public bool? Restriccionedad { get; set; }
+    public int Edadminima { get; set; }
 
     public string EmprendedorId { get; set; } = null!;
 
@@ -23,11 +23,17 @@ public partial class Producto
 
     public bool Activo { get; set; }
 
+    public int Precio { get; set; }
+
+    public virtual ICollection<Carrito> Carrito { get; set; } = new List<Carrito>();
+
     public virtual ICollection<Compra> Compra { get; set; } = new List<Compra>();
 
     public virtual ICollection<Consulta> Consulta { get; set; } = new List<Consulta>();
 
     public virtual ICollection<Contiene> Contiene { get; set; } = new List<Contiene>();
+
+    public virtual ICollection<Cotiza> Cotiza { get; set; } = new List<Cotiza>();
 
     public virtual ICollection<Devuelve> Devuelve { get; set; } = new List<Devuelve>();
 
@@ -37,9 +43,13 @@ public partial class Producto
 
     public virtual ICollection<Rebaja> Rebaja { get; set; } = new List<Rebaja>();
 
+    public virtual ICollection<Varianteproducto> Varianteproducto { get; set; } = new List<Varianteproducto>();
+
     public virtual ICollection<Categoria> Categoria { get; set; } = new List<Categoria>();
 
     public virtual ICollection<Cliente> Cliente { get; set; } = new List<Cliente>();
 
-    public virtual ICollection<Cotizacion> Cotizacion { get; set; } = new List<Cotizacion>();
+    public virtual ICollection<Producto> ProductoNavigation { get; set; } = new List<Producto>();
+
+    public virtual ICollection<Producto> Relacionado { get; set; } = new List<Producto>();
 }
