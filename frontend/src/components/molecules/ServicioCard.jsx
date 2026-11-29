@@ -1,10 +1,9 @@
-import { Box, Button, IconButton, Link, Paper, Stack, Typography } from '@mui/material'
+import { Box, Button, Chip, IconButton, Link, Paper, Stack, Typography } from '@mui/material'
 import { alpha } from '@mui/material/styles'
 import BrushOutlinedIcon from '@mui/icons-material/BrushOutlined'
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutlined'
 import HandymanOutlinedIcon from '@mui/icons-material/HandymanOutlined'
 import PaletteOutlinedIcon from '@mui/icons-material/PaletteOutlined'
-import EstadoChip from '../atoms/EstadoChip'
 import { AZUL } from '../../constants/colores'
 import { precioServicio } from '../../utils/formatos'
 
@@ -26,6 +25,7 @@ export default function ServicioCard({
   onEliminar,
 }) {
   const Icono = ICONOS[servicio.categoria] ?? HandymanOutlinedIcon
+  // true = el servicio está Activo (el botón ofrece "Pausar"); false = Pausado (ofrece "Activar").
   const pausar = servicio.estado === 'Activo'
 
   return (
@@ -75,7 +75,13 @@ export default function ServicioCard({
 
         <Stack spacing={1} sx={{ alignItems: { xs: 'flex-start', sm: 'flex-end' } }}>
           <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center' }}>
-            <EstadoChip estado={servicio.estado} />
+            {/* El chip usa el mismo dato que el botón, así nunca se contradicen. */}
+            <Chip
+              label={pausar ? 'Activo' : 'Pausado'}
+              size="small"
+              color={pausar ? 'success' : 'default'}
+              sx={{ fontWeight: 600 }}
+            />
             <Typography sx={{ color: AZUL, fontWeight: 800 }}>
               {precioServicio(servicio)}
             </Typography>

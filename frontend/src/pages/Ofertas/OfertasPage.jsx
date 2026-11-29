@@ -19,6 +19,7 @@ import {
   Typography,
 } from '@mui/material';
 
+import AddIcon from '@mui/icons-material/Add';
 import EditOutlinedIcon from '@mui/icons-material/EditOutlined';
 import LocalOfferOutlinedIcon from '@mui/icons-material/LocalOfferOutlined';
 
@@ -274,8 +275,22 @@ if (formulario.fechaFin < formulario.fechaInicio) {
 
   return (
     <Pantalla>
-      {/* Encabezado sin botón superior derecho */}
-      <EncabezadoPagina titulo="Mis Ofertas" />
+      {/* Con ofertas ya registradas, el botón para crear va arriba a la derecha.
+          Sin ofertas se muestra el botón central "Crear mi primera oferta". */}
+      <EncabezadoPagina
+        titulo="Mis Ofertas"
+        accion={
+          ofertas.length > 0 ? (
+            <Button
+              variant="contained"
+              startIcon={<AddIcon />}
+              onClick={abrirCrear}
+            >
+              Crear oferta
+            </Button>
+          ) : undefined
+        }
+      />
 
       {/* Descripción en blanco y con letra más grande */}
       <Typography
