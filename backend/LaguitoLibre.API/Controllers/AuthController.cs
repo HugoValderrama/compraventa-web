@@ -212,11 +212,20 @@ public async Task<IActionResult> Login(
         return Unauthorized401("RUN o contraseña incorrectos.");
     }
 
-    // Detectar rol automáticamente desde las tablas Cliente y Emprendedor
-    bool esEmprendedor = await _context.Emprendedor.AnyAsync(e => e.UsuarioId == run);
-    bool esCliente = await _context.Cliente.AnyAsync(c => c.UsuarioId == run);
+    // Detectar rol automáticamente desde la base de datos
+bool esAdministrador = await _context.Administrador
+    .AnyAsync(a => a.UsuarioId == run);
 
-    string? rol = esEmprendedor ? "Emprendedor" : (esCliente ? "Cliente" : null);
+bool esEmprendedor = await _context.Emprendedor
+    .AnyAsync(e => e.UsuarioId == run);
+
+bool esCliente = await _context.Cliente
+    .AnyAsync(c => c.UsuarioId == run);
+
+string? rol = esAdministrador ? "Administrador"
+    : esEmprendedor ? "Emprendedor"
+    : esCliente ? "Cliente"
+    : null;
 
     if (rol == null)
     {
