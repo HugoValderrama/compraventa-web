@@ -89,5 +89,6 @@ app.UseAuthorization();
 
 app.MapControllers();
 app.MapProductosPublicos();
+app.MapServiciosPublicos();
 
 app.Run();

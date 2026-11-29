@@ -143,7 +143,7 @@ function TarjetaProducto({ producto, guardado, onGuardar, deseosDeshabilitados, 
   )
 }
 
-function PanelFiltros({ filtros, categorias, onCambiar, onLimpiar, activos, deshabilitado }) {
+export function PanelFiltros({ filtros, categorias, onCambiar, onLimpiar, activos, deshabilitado }) {
   return (
     <Paper component="aside" aria-label="Filtros del catálogo" elevation={0} sx={{ p: 2.5, alignSelf: 'start', position: { md: 'sticky' }, top: 24 }}>
       <Stack spacing={2.5}>
@@ -312,6 +312,9 @@ export default function CatalogoGeneralPage() {
         <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 2, mb: 3 }}>
           <Typography component="h1" variant="h5" sx={{ color: 'white', fontWeight: 700 }}>Catálogo general</Typography>
           <Stack direction="row" sx={{ gap: 1, flexWrap: 'wrap' }}>
+            <Button component={RouterLink} to="/catalogo/servicios" state={{ desde: volverA }} variant="contained" sx={{ bgcolor: 'white', color: '#3026A6', textTransform: 'none' }}>
+              Ver servicios
+            </Button>
             <Button component={RouterLink} to="/carrito" variant="contained" sx={{ bgcolor: 'white', color: '#3026A6', textTransform: 'none' }}>
               {'Mi carrito' + (carrito.error ? '' : ' (' + carrito.items.length + ')')}
             </Button>
