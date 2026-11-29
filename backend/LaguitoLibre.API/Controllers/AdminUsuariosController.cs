@@ -501,4 +501,133 @@ public async Task<IActionResult> ActualizarUsuario(
         "Usuario actualizado correctamente."
     );
 }
+// DELETE: api/admin/usuarios/{id}
+[HttpDelete("{id}")]
+public async Task<IActionResult> EliminarUsuario(string id)
+{
+    // Normalizar RUN
+    string run = id.Trim()
+        .Replace(".", "")
+        .ToUpperInvariant();
+
+    // Iniciar transacción
+    await using var transaccion =
+        await _context.Database.BeginTransactionAsync();
+
+    try
+    {
+        // Bloquear registros durante la eliminación
+        await _context.Database.ExecuteSqlInterpolatedAsync(
+            $"SELECT run FROM usuario WHERE run = {run} FOR UPDATE");
+
+        await _context.Database.ExecuteSqlInterpolatedAsync(
+            $"SELECT usuario_id FROM cliente WHERE usuario_id = {run} FOR UPDATE");
+
+        await _context.Database.ExecuteSqlInterpolatedAsync(
+            $"SELECT usuario_id FROM emprendedor WHERE usuario_id = {run} FOR UPDATE");
+
+        // Buscar usuario y proteger administradores
+        var usuario = await _context.Usuario
+            .AsNoTracking()
+            .FirstOrDefaultAsync(u =>
+                u.Run == run &&
+                u.Administrador == null &&
+                (u.Cliente != null || u.Emprendedor != null));
+
+        if (usuario == null)
+        {
+            return NotFoundMsg("Usuario no encontrado.");
+        }
+
+        // Verificar dependencias protegidas
+        bool tieneDependencias = await _context.Database
+            .SqlQuery<bool>($"""
+                SELECT (
+                    EXISTS (
+                        SELECT 1 FROM venta
+                        WHERE cliente_id = {run}
+                        OR emprendedor_id = {run}
+                    )
+                    OR EXISTS (
+                        SELECT 1 FROM producto
+                        WHERE emprendedor_id = {run}
+                    )
+                    OR EXISTS (
+                        SELECT 1 FROM servicio
+                        WHERE emprendedor_id = {run}
+                    )
+                    OR EXISTS (
+                        SELECT 1 FROM cotizacion
+                        WHERE cliente_id = {run}
+                        OR emprendedor_id = {run}
+                    )
+                    OR EXISTS (
+                        SELECT 1 FROM mensaje
+                        WHERE emisor_id = {run}
+                        OR receptor_id = {run}
+                    )
+                    OR EXISTS (
+                        SELECT 1 FROM contesta
+                        WHERE usuario_id = {run}
+                    )
+                    OR EXISTS (
+                        SELECT 1 FROM averigua
+                        WHERE usuario_id = {run}
+                    )
+                    OR EXISTS (
+                        SELECT 1 FROM consulta
+                        WHERE usuario_id = {run}
+                    )
+                ) AS "Value"
+                """)
+            .SingleAsync();
+
+        if (tieneDependencias)
+        {
+            return ConflictMsg(
+                "No se puede eliminar el usuario porque tiene registros comerciales o interacciones asociadas."
+            );
+        }
+
+        // Eliminar usuario
+        // PostgreSQL aplica las eliminaciones en cascada
+        int eliminados = await _context.Usuario
+            .Where(u => u.Run == run &&
+                u.Administrador == null &&
+                (u.Cliente != null || u.Emprendedor != null))
+            .ExecuteDeleteAsync();
+
+        if (eliminados == 0)
+        {
+            return NotFoundMsg("Usuario no encontrado.");
+        }
+
+        // Confirmar eliminación
+        await transaccion.CommitAsync();
+
+        return Success(
+            new { run },
+            "Usuario eliminado correctamente."
+        );
+    }
+    catch (PostgresException pg) when (
+        pg.SqlState == PostgresErrorCodes.ForeignKeyViolation ||
+        pg.SqlState == PostgresErrorCodes.RaiseException)
+    {
+        await transaccion.RollbackAsync();
+
+        return ConflictMsg(
+            "No se puede eliminar el usuario debido a restricciones de la base de datos."
+        );
+    }
+    catch (Exception)
+    {
+        await transaccion.RollbackAsync();
+
+        return StatusCode(
+            500,
+            ApiResponse.Fail("No se pudo eliminar el usuario.")
+        );
+    }
+}
 }
