@@ -20,7 +20,7 @@ function normalizarCategoria(categoria) {
   return { id: categoria.id, nombre: categoria.nombre }
 }
 
-function normalizarProductoApi(producto) {
+export function normalizarProductoApi(producto) {
   if (!producto || !Number.isInteger(producto.id) || producto.id < 1 || !texto(producto.nombre).trim()
     || !entero(producto.precio) || !entero(producto.precioBase) || producto.precio > producto.precioBase
     || !entero(producto.stockDisponible) || !Array.isArray(producto.categorias)

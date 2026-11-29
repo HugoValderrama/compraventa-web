@@ -22,6 +22,7 @@ import PedidosPage from "./pages/Pedidos/PedidosPage.jsx";
 import ComprasPage from "./pages/Compras/ComprasPage.jsx";
 import HomePage from "./pages/Home/HomePage.jsx";
 import CatalogoGeneralPage from "./pages/Catalogo/CatalogoGeneralPage.jsx";
+import DetalleProductoPage from "./pages/Catalogo/DetalleProductoPage.jsx";
 
 import ListaDeseosPage from "./pages/ListaDeseos/ListaDeseosPage.jsx";
 import CarritoPage from "./pages/Carrito/CarritoPage.jsx";
@@ -207,6 +208,7 @@ function App() {
               {/* Compartidas */}
 
               <Route path="/catalogo" element={<CatalogoGeneralPage />} />
+              <Route path="/catalogo/:id" element={<DetalleProductoPage />} />
               <Route path="/categorias" element={<CategoriasPage />} />
               <Route
                 path="/gestion-ventas-pedidos"

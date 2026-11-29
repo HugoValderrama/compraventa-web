@@ -57,7 +57,7 @@ function ImagenProducto({ producto }) {
   )
 }
 
-function TarjetaProducto({ producto, guardado, onGuardar, deseosDeshabilitados, onAgregar, carritoDeshabilitado }) {
+function TarjetaProducto({ producto, guardado, onGuardar, deseosDeshabilitados, onAgregar, carritoDeshabilitado, volverA }) {
   const tieneDescuento = producto.precioAnterior > producto.precio
   const porcentaje = tieneDescuento
     ? Math.round((1 - producto.precio / producto.precioAnterior) * 100)
@@ -114,6 +114,10 @@ function TarjetaProducto({ producto, guardado, onGuardar, deseosDeshabilitados, 
         <Typography variant="body2" sx={{ pt: 1, color: producto.stock > 0 ? '#24713B' : '#B3261E', fontWeight: 600 }}>
           {producto.stock > 0 ? 'Disponible' : 'Sin stock'}
         </Typography>
+        <Button fullWidth component={RouterLink} to={'/catalogo/' + producto.id} state={{ desde: volverA }}
+          variant="outlined" aria-label={'Ver detalle de ' + producto.nombre} sx={{ textTransform: 'none' }}>
+          Ver detalle
+        </Button>
         {producto.tieneVariantes && <Typography variant="caption">Disponible en distintas variantes</Typography>}
         <Button fullWidth variant="contained" disabled={producto.stock === 0 || producto.tieneVariantes || carritoDeshabilitado} onClick={() => onAgregar(producto.id)} sx={{ textTransform: 'none' }}>
           Agregar al carrito
@@ -235,6 +239,7 @@ export default function CatalogoGeneralPage() {
   const categorias = [...datos.categorias]
   const hayFiltros = Boolean(filtros.q || filtros.categoria || filtros.precioMinTexto || filtros.precioMaxTexto || filtros.calificacion || filtros.orden !== 'recientes' || filtrosInvalidos)
   const idsDeseos = new Set(deseos.items.map((item) => item.id))
+  const volverA = '/catalogo' + (parametros.toString() ? '?' + parametros.toString() : '')
 
   if (filtros.categoria && !categorias.some((categoria) => String(categoria.id) === filtros.categoria)) {
     categorias.unshift({ id: filtros.categoria, nombre: 'Categoría ' + filtros.categoria })
@@ -385,7 +390,7 @@ export default function CatalogoGeneralPage() {
               ) : visibles.length > 0 ? (
                 <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, minmax(0, 1fr))', lg: 'repeat(3, minmax(0, 1fr))' }, gap: 2.5 }}>
                   {visibles.map((producto) => (
-                    <TarjetaProducto key={producto.id} producto={producto} guardado={idsDeseos.has(producto.id)} onGuardar={alternarDeseo} deseosDeshabilitados={Boolean(deseos.error)} onAgregar={agregar} carritoDeshabilitado={Boolean(carrito.error)} />
+                    <TarjetaProducto key={producto.id} producto={producto} guardado={idsDeseos.has(producto.id)} onGuardar={alternarDeseo} deseosDeshabilitados={Boolean(deseos.error)} onAgregar={agregar} carritoDeshabilitado={Boolean(carrito.error)} volverA={volverA} />
                   ))}
                 </Box>
               ) : (

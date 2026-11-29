@@ -6,12 +6,9 @@ namespace LaguitoLibre.API.Features.Catalogo;
 
 public static class ProductosEndpoints
 {
-    private static readonly TimeZoneInfo ZonaChile = TimeZoneInfo.FindSystemTimeZoneById(
-        OperatingSystem.IsWindows() ? "Pacific SA Standard Time" : "America/Santiago");
-
     public static RouteHandlerBuilder MapProductosPublicos(this IEndpointRouteBuilder app)
     {
-        return app.MapGet("/api/productos", ListarAsync)
+        var listado = app.MapGet("/api/productos", ListarAsync)
             .AllowAnonymous()
             .WithName("ListarProductosPublicos")
             .WithTags("Catálogo público")
@@ -20,6 +17,9 @@ public static class ProductosEndpoints
                 "Productos activos y vigentes. Admite búsqueda, categoría con sus " +
                 "descendientes, precio vigente, calificación, orden y paginación. " +
                 "Los precios se expresan en pesos chilenos.");
+
+        app.MapDetalleProductoPublico();
+        return listado;
     }
 
     private static async Task<Results<Ok<PaginaProductosDto>, ValidationProblem>> ListarAsync(
@@ -39,12 +39,9 @@ public static class ProductosEndpoints
 
         // Se captura un solo instante para todas las consultas de esta petición.
         var ahoraUtc = reloj.GetUtcNow().UtcDateTime;
-        var hoy = DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(ahoraUtc, ZonaChile));
+        var hoy = ProductosConsultas.HoyEnChile(ahoraUtc);
 
-        var productos = db.Producto.AsNoTracking()
-            .Where(p => p.Activo
-                && p.Fechainicio <= hoy
-                && (p.Fechafin == null || p.Fechafin >= hoy));
+        var productos = ProductosConsultas.Visibles(db, hoy);
 
         if (!string.IsNullOrEmpty(buscar))
         {
@@ -62,31 +59,7 @@ public static class ProductosEndpoints
             productos = productos.Where(p => p.Categoria.Any(c => categorias.Contains(c.Idcategoria)));
         }
 
-        var consulta = productos.Select(p => new ProductoCatalogoDto
-        {
-            Id = p.Idbien,
-            Nombre = p.Nombre,
-            Descripcion = p.Descripcion,
-            PrecioBase = p.Precio,
-            // Entre las rebajas activas y vigentes, se muestra el menor precio
-            // que realmente sea inferior al precio base. Una oferta expirada no aplica.
-            Precio = p.Rebaja
-                .Where(r => r.Activo && r.Oferta.Fechainicio <= ahoraUtc
-                    && r.Oferta.Fechafin > ahoraUtc && r.Precio < p.Precio)
-                .Select(r => (int?)r.Precio).Min() ?? p.Precio,
-            Calificacion = p.Produce.Select(r => (decimal?)r.Calificacion.Puntuacion).Average(),
-            TotalResenas = p.Produce.Count(),
-            EdadMinima = p.Edadminima,
-            TieneVariantes = p.Varianteproducto.Any(),
-            StockDisponible = p.Contiene.Select(c => (long?)c.Stock).Sum() ?? 0L,
-            FechaPublicacion = p.Fechainicio,
-            EmprendedorId = p.EmprendedorId,
-            TiendaNombre = p.Emprendedor.Empresa != null
-                ? p.Emprendedor.Empresa.Razonsocial
-                : p.Emprendedor.Usuario.Nombre1 + " " + p.Emprendedor.Usuario.Apellido1,
-            Categorias = p.Categoria.OrderBy(c => c.Nombre).ThenBy(c => c.Idcategoria)
-                .Select(c => new CategoriaCatalogoDto(c.Idcategoria, c.Nombre)).ToList(),
-        });
+        var consulta = ProductosConsultas.Proyectar(productos, ahoraUtc);
 
         if (filtros.PrecioMin is int minimo)
             consulta = consulta.Where(p => p.Precio >= minimo);
@@ -121,10 +94,7 @@ public static class ProductosEndpoints
 
         // Se redondea la presentación; el filtro usó el promedio real en PostgreSQL.
         foreach (var item in items)
-        {
-            if (item.Calificacion is decimal calificacion)
-                item.Calificacion = Math.Round(calificacion, 2, MidpointRounding.AwayFromZero);
-        }
+            ProductosConsultas.RedondearCalificacion(item);
 
         // El selector no debe depender de las categorías de una sola página.
         // Esta es la taxonomía pública completa; no se crea otro endpoint.
