@@ -20,8 +20,8 @@ export function formatearFechaPedido(valor) {
 function copiarDireccion(direccion) {
   return {
     id: texto(direccion?.id),
-    destinatario: texto(direccion?.destinatario),
-    telefono: texto(direccion?.telefono),
+    destinatario: texto(direccion?.destinatario) || 'Cliente registrado',
+    telefono: texto(direccion?.telefono) || 'Sin teléfono',
     direccion: texto(direccion?.direccion) || [texto(direccion?.calle), texto(direccion?.numero), texto(direccion?.departamento)].filter(Boolean).join(' '),
     ciudad: texto(direccion?.ciudad) || texto(direccion?.comuna),
     region: texto(direccion?.region),
