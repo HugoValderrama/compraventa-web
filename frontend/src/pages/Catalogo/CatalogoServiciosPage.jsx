@@ -7,7 +7,7 @@ import { PanelFiltros } from './CatalogoGeneralPage.jsx'
 import { regresoAlCatalogo } from './detalleProducto.js'
 import { consultarServiciosPublicos } from './serviciosPublicos.js'
 
-function TarjetaServicio({ servicio }) {
+function TarjetaServicio({ servicio, volverA, desdeProductos }) {
   return (
     <Paper component="article" aria-labelledby={'servicio-' + servicio.id} elevation={0} sx={{ overflow: 'hidden', display: 'flex', flexDirection: 'column', minWidth: 0 }}>
       <Box sx={{ aspectRatio: '4 / 3', bgcolor: '#EEF5FD', display: 'grid', placeItems: 'center' }}><Typography variant="body2" sx={{ color: '#52677E' }}>Sin imagen</Typography></Box>
@@ -29,6 +29,8 @@ function TarjetaServicio({ servicio }) {
         {servicio.descripcion && <Typography variant="body2" color="text.secondary" sx={{ whiteSpace: 'pre-wrap' }}>{servicio.descripcion}</Typography>}
         {servicio.comunas.length > 0 && <Typography variant="body2">Atención en: {servicio.comunas.map((c) => c.nombre).join(', ')}</Typography>}
         {servicio.edadMinima > 0 && <Typography variant="body2">Edad mínima: {servicio.edadMinima} años</Typography>}
+        <Box sx={{ flexGrow: 1 }} />
+        <Button component={RouterLink} to={'/catalogo/servicios/' + servicio.id} state={{ desdeServicios: volverA, desdeProductos }} fullWidth variant="outlined" aria-label={'Ver detalle de ' + servicio.nombre} sx={{ textTransform: 'none' }}>Ver detalle</Button>
       </Stack>
     </Paper>
   )
@@ -38,6 +40,7 @@ export default function CatalogoServiciosPage() {
   const [parametros, setParametros] = useSearchParams()
   const location = useLocation()
   const volverProductos = regresoAlCatalogo(location.state?.desde)
+  const volverA = '/catalogo/servicios' + (parametros.toString() ? '?' + parametros.toString() : '')
   const [intento, setIntento] = React.useState(0)
   const [datos, setDatos] = React.useState({ clave: '', servicios: [], categorias: [], total: 0, totalPaginas: 0, error: '' })
   const filtros = leerFiltros(parametros)
@@ -116,7 +119,7 @@ export default function CatalogoServiciosPage() {
               <Alert severity="error" action={<Button color="inherit" onClick={() => setIntento((n) => n + 1)}>Reintentar</Button>}>{error}</Alert>
             ) : visibles.length > 0 ? (
               <>
-                <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', sm: 'repeat(2, minmax(0, 1fr))' }, gap: 2 }}>{visibles.map((s) => <TarjetaServicio key={s.id} servicio={s} />)}</Box>
+                <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', sm: 'repeat(2, minmax(0, 1fr))' }, gap: 2 }}>{visibles.map((s) => <TarjetaServicio key={s.id} servicio={s} volverA={volverA} desdeProductos={volverProductos} />)}</Box>
                 {datos.totalPaginas > 1 && <Paper elevation={0} sx={{ p: 2, mt: 3 }}>
                   <Pagination count={datos.totalPaginas} page={datos.pagina} onChange={(_, n) => cambiar('pagina', n)} showFirstButton showLastButton size="small" sx={{ '& ul': { flexWrap: 'wrap', justifyContent: 'center' } }}
                     getItemAriaLabel={(tipo, pagina) => tipo === 'page' ? 'Página ' + pagina : ({ first: 'Primera página', last: 'Última página', previous: 'Página anterior', next: 'Página siguiente' }[tipo])} />

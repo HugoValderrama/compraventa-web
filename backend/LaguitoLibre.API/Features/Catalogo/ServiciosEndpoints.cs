@@ -9,7 +9,7 @@ public static class ServiciosEndpoints
 {
     public static RouteHandlerBuilder MapServiciosPublicos(this IEndpointRouteBuilder app)
     {
-        return app.MapGet("/api/servicios", ListarAsync)
+        var listado = app.MapGet("/api/servicios", ListarAsync)
             .AllowAnonymous()
             .WithName("ListarServiciosPublicos")
             .WithTags("Catálogo público")
@@ -19,6 +19,9 @@ public static class ServiciosEndpoints
                 "categoría con sus descendientes, precio vigente, calificación, orden y " +
                 "paginación. Incluye las comunas de atención registradas. Sin coincidencias " +
                 "devuelve una página vacía. Los precios se expresan en pesos chilenos.");
+
+        app.MapDetalleServicioPublico();
+        return listado;
     }
 
     private static async Task<Results<Ok<PaginaServiciosDto>, ValidationProblem>> ListarAsync(

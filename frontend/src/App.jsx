@@ -23,6 +23,7 @@ import ComprasPage from "./pages/Compras/ComprasPage.jsx";
 import HomePage from "./pages/Home/HomePage.jsx";
 import CatalogoGeneralPage from "./pages/Catalogo/CatalogoGeneralPage.jsx";
 import CatalogoServiciosPage from "./pages/Catalogo/CatalogoServiciosPage.jsx";
+import DetalleServicioPage from "./pages/Catalogo/DetalleServicioPage.jsx";
 import DetalleProductoPage from "./pages/Catalogo/DetalleProductoPage.jsx";
 
 import ListaDeseosPage from "./pages/ListaDeseos/ListaDeseosPage.jsx";
@@ -210,6 +211,7 @@ function App() {
 
               <Route path="/catalogo" element={<CatalogoGeneralPage />} />
               <Route path="/catalogo/servicios" element={<CatalogoServiciosPage />} />
+              <Route path="/catalogo/servicios/:id" element={<DetalleServicioPage />} />
               <Route path="/catalogo/:id" element={<DetalleProductoPage />} />
               <Route path="/categorias" element={<CategoriasPage />} />
               <Route
