@@ -15,6 +15,8 @@ public partial class Cliente
 
     public virtual ICollection<Cotizacion> Cotizacion { get; set; } = new List<Cotizacion>();
 
+    public virtual ICollection<Metodopago> Metodopago { get; set; } = new List<Metodopago>();
+
     public virtual Usuario Usuario { get; set; } = null!;
 
     public virtual ICollection<Venta> Venta { get; set; } = new List<Venta>();

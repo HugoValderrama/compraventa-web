@@ -94,6 +94,8 @@ public partial class AppDbContext : DbContext
 
     public virtual DbSet<Servicio> Servicio { get; set; }
 
+    public virtual DbSet<Tarjeta> Tarjeta { get; set; }
+
     public virtual DbSet<Telefono> Telefono { get; set; }
 
     public virtual DbSet<Telefonoempresa> Telefonoempresa { get; set; }
@@ -103,6 +105,10 @@ public partial class AppDbContext : DbContext
     public virtual DbSet<Varianteproducto> Varianteproducto { get; set; }
 
     public virtual DbSet<Venta> Venta { get; set; }
+
+    public virtual DbSet<VwAdquiere> VwAdquiere { get; set; }
+
+    public virtual DbSet<VwCompra> VwCompra { get; set; }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -886,17 +892,30 @@ public partial class AppDbContext : DbContext
 
             entity.ToTable("metodopago");
 
-            entity.Property(e => e.Idmetodopago).HasColumnName("idmetodopago");
-            entity.Property(e => e.Codigotransferencia)
-                .HasMaxLength(50)
-                .HasColumnName("codigotransferencia");
-            entity.Property(e => e.Nombre)
-                .HasMaxLength(30)
-                .HasColumnName("nombre");
-            entity.Property(e => e.Tipo)
-                .HasMaxLength(20)
-                .HasColumnName("tipo");
-            entity.Property(e => e.Ultimosdigitos).HasColumnName("ultimosdigitos");
+            entity.Property(e => e.Idmetodopago)
+                .ValueGeneratedNever()
+                .HasColumnName("idmetodopago");
+            entity.Property(e => e.BinId)
+                .HasMaxLength(6)
+                .HasColumnName("bin_id");
+            entity.Property(e => e.ClienteId)
+                .HasMaxLength(10)
+                .HasColumnName("cliente_id");
+            entity.Property(e => e.Codtransferencia)
+                .HasMaxLength(70)
+                .HasColumnName("codtransferencia");
+            entity.Property(e => e.Ultimosdigitos)
+                .HasMaxLength(4)
+                .HasColumnName("ultimosdigitos");
+
+            entity.HasOne(d => d.Bin).WithMany(p => p.Metodopago)
+                .HasForeignKey(d => d.BinId)
+                .OnDelete(DeleteBehavior.Cascade)
+                .HasConstraintName("metodopago_bin_id_fkey");
+
+            entity.HasOne(d => d.Cliente).WithMany(p => p.Metodopago)
+                .HasForeignKey(d => d.ClienteId)
+                .HasConstraintName("metodopago_cliente_id_fkey");
         });
 
         modelBuilder.Entity<Oferta>(entity =>
@@ -1248,6 +1267,26 @@ public partial class AppDbContext : DbContext
                     });
         });
 
+        modelBuilder.Entity<Tarjeta>(entity =>
+        {
+            entity.HasKey(e => e.Bin).HasName("tarjeta_pkey");
+
+            entity.ToTable("tarjeta");
+
+            entity.Property(e => e.Bin)
+                .HasMaxLength(6)
+                .HasColumnName("bin");
+            entity.Property(e => e.Emisor)
+                .HasMaxLength(100)
+                .HasColumnName("emisor");
+            entity.Property(e => e.Marca)
+                .HasMaxLength(30)
+                .HasColumnName("marca");
+            entity.Property(e => e.Tipo)
+                .HasMaxLength(20)
+                .HasColumnName("tipo");
+        });
+
         modelBuilder.Entity<Telefono>(entity =>
         {
             entity.HasKey(e => e.Telefono1).HasName("telefono_pkey");
@@ -1412,6 +1451,34 @@ public partial class AppDbContext : DbContext
                 .HasForeignKey(d => d.MetodopagoId)
                 .OnDelete(DeleteBehavior.Restrict)
                 .HasConstraintName("venta_metodopago_id_fkey");
+        });
+
+        modelBuilder.Entity<VwAdquiere>(entity =>
+        {
+            entity
+                .HasNoKey()
+                .ToView("vw_adquiere");
+
+            entity.Property(e => e.ClienteId)
+                .HasMaxLength(10)
+                .HasColumnName("cliente_id");
+            entity.Property(e => e.Fecha).HasColumnName("fecha");
+            entity.Property(e => e.ServicioId).HasColumnName("servicio_id");
+            entity.Property(e => e.VentaId).HasColumnName("venta_id");
+        });
+
+        modelBuilder.Entity<VwCompra>(entity =>
+        {
+            entity
+                .HasNoKey()
+                .ToView("vw_compra");
+
+            entity.Property(e => e.ClienteId)
+                .HasMaxLength(10)
+                .HasColumnName("cliente_id");
+            entity.Property(e => e.Fecha).HasColumnName("fecha");
+            entity.Property(e => e.ProductoId).HasColumnName("producto_id");
+            entity.Property(e => e.VentaId).HasColumnName("venta_id");
         });
 
         OnModelCreatingPartial(modelBuilder);
