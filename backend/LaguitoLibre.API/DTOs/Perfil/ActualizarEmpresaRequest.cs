@@ -6,5 +6,6 @@ public class ActualizarEmpresaRequest
     public string RazonSocial { get; set; } = string.Empty;
     public string Giro { get; set; } = string.Empty;
     public string? PaginaWeb { get; set; }
+    public string? DireccionLocal { get; set; }
     public int? DireccionLocalId { get; set; }
 }
