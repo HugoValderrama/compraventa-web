@@ -10,6 +10,7 @@ import {
   SvgIcon,
   Typography,
 } from '@mui/material'
+import InicioApi from './InicioApi'
 import TopNavBar from '../../components/organisms/TopNavBar'
 
 // Ubicación prevista de este archivo: src/pages/Home/HomePage.jsx.
@@ -140,49 +141,6 @@ const ACCESOS = [
   },
 ]
 
-function BannerOferta({ titulo, descuento, iconos }) {
-  return (
-    <Paper
-      elevation={0}
-      square
-      sx={{
-        bgcolor: COLORES.azul,
-        color: 'white',
-        p: { xs: 2, md: 3 },
-        minHeight: { xs: 185, md: 220 },
-        display: 'flex',
-        flexDirection: 'column',
-        justifyContent: 'space-between',
-        gap: 2,
-      }}
-    >
-      <Typography
-        component="h2"
-        sx={{ fontSize: { xs: 20, md: 24 }, fontWeight: 700, whiteSpace: 'pre-line' }}
-      >
-        {titulo}
-      </Typography>
-
-      <Stack direction="row" spacing={1} sx={{ alignItems: 'flex-end', justifyContent: 'space-between' }}>
-        <Box sx={{ flexShrink: 0 }}>
-          <Typography sx={{ fontSize: 12, fontWeight: 700, mb: 0.5 }}>
-            HASTA
-          </Typography>
-          <Typography sx={{ fontSize: { xs: 32, md: 40 }, fontWeight: 700, lineHeight: 1.1 }}>
-            {descuento}% OFF
-          </Typography>
-        </Box>
-
-        <Stack direction="row" spacing={0.5} sx={{ color: COLORES.texto, flexShrink: 0 }}>
-          {iconos.map((icono) => (
-            <IconoHome key={icono} tipo={icono} sx={{ fontSize: { xs: 42, md: 64 } }} />
-          ))}
-        </Stack>
-      </Stack>
-    </Paper>
-  )
-}
-
 function TarjetaAcceso({ titulo, descripcion, boton, icono, destino }) {
   return (
     <Paper
@@ -270,8 +228,8 @@ export default function HomePage() {
             fullWidth
             value={busqueda}
             onChange={(event) => setBusqueda(event.target.value)}
-            placeholder="Buscar productos y servicios…"
-            inputProps={{ 'aria-label': 'Buscar productos y servicios', maxLength: 150 }}
+            placeholder="Buscar productos…"
+            inputProps={{ 'aria-label': 'Buscar productos', maxLength: 100 }}
             sx={{ minWidth: 0, fontSize: { xs: 14, md: 16 } }}
           />
           <Button
@@ -284,14 +242,7 @@ export default function HomePage() {
           </Button>
         </Paper>
 
-        <Box
-          component="section"
-          aria-label="Ofertas destacadas"
-          sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, minmax(0, 1fr))' }, gap: 3, mb: 3 }}
-        >
-          <BannerOferta titulo="Solo por hoy" descuento={50} iconos={['futbol', 'baloncesto']} />
-          <BannerOferta titulo={'Las mejores ofertas\nde computadores'} descuento={40} iconos={['portatil', 'monitor']} />
-        </Box>
+        <InicioApi />
 
         <Box
           component="section"
