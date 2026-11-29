@@ -4,6 +4,7 @@ using System.Text.Json.Serialization;
 using LaguitoLibre.API.Data;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.FileProviders;
 using Microsoft.IdentityModel.Tokens;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -59,6 +60,16 @@ else
     // En desarrollo se usa http://localhost:7173; una redirección a https rompería las llamadas del navegador.
     app.UseHttpsRedirection();
 }
+
+// Fotos subidas por los emprendedores (UploadsController): se sirven en /uploads/...
+// La carpeta queda fuera de wwwroot y está ignorada por git.
+var carpetaUploads = Path.Combine(app.Environment.ContentRootPath, "uploads");
+Directory.CreateDirectory(carpetaUploads);
+app.UseStaticFiles(new StaticFileOptions
+{
+    FileProvider = new PhysicalFileProvider(carpetaUploads),
+    RequestPath = "/uploads",
+});
 
 app.UseCors("Frontend");   // antes de autenticación y autorización
 app.UseAuthentication();
