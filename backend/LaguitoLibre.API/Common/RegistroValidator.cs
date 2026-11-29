@@ -6,7 +6,9 @@ namespace LaguitoLibre.API.Common;
 
 public static class RegistroValidator
 {
-    public static List<string> Validar(RegistroRequest request)
+    public static List<string> Validar(
+    RegistroRequest request,
+    bool exigirTerminos = true)
     {
         var errores = new List<string>();
 
@@ -84,8 +86,8 @@ public static class RegistroValidator
 }
 
         // Validar términos y condiciones
-        if (!request.AceptaTerminos)
-            errores.Add("Debes aceptar los términos y condiciones.");
+if (exigirTerminos && !request.AceptaTerminos)
+    errores.Add("Debes aceptar los términos y condiciones.");
 
         return errores;
     }
