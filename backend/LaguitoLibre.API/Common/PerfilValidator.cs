@@ -286,6 +286,7 @@ public static List<string> ValidarRegistroEmpresa(
 
     return errores;
 }
+
 public static List<string> ValidarActualizacionEmpresa(
     ActualizarEmpresaRequest request)
 {

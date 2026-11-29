@@ -24,8 +24,8 @@ function headersAuth() {
 function normalizarDireccionApi(d) {
   const calleYNumero = [d.calle, d.numero].filter(Boolean).join(' #')
   const direccionTexto = [calleYNumero, d.departamento ? `Depto ${d.departamento}` : '']
-    .filter(Boolean)
-    .join(', ')
+      .filter(Boolean)
+      .join(', ')
 
   return {
     ...d,

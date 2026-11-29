@@ -27,7 +27,13 @@ import {
   pesos,
   recordarProductosConsultados,
 } from './catalogo.js'
-import { cargarDeseos, guardarDeseo, quitarDeseo, suscribirDeseos } from '../ListaDeseos/listaDeseos.js'
+import {
+  cargarDeseos,
+  guardarDeseoApi,
+  obtenerDeseosApi,
+  quitarDeseoApi,
+  suscribirDeseos,
+} from '../ListaDeseos/listaDeseos.js'
 import { agregarAlCarrito, cargarCarrito, suscribirCarrito } from '../Carrito/carrito.js'
 
 // Coloca este archivo y catalogo.js juntos en src/pages/Catalogo/.
@@ -238,8 +244,14 @@ export default function CatalogoGeneralPage() {
   const visibles = !cargando && !error && !filtrosInvalidos ? datos.productos : []
   const categorias = [...datos.categorias]
   const hayFiltros = Boolean(filtros.q || filtros.categoria || filtros.precioMinTexto || filtros.precioMaxTexto || filtros.calificacion || filtros.orden !== 'recientes' || filtrosInvalidos)
-  const idsDeseos = new Set(deseos.items.map((item) => item.id))
+  const idsDeseos = new Set(deseos.items.flatMap((item) => [String(item.id), String(item.idBien)]))
   const volverA = '/catalogo' + (parametros.toString() ? '?' + parametros.toString() : '')
+
+  React.useEffect(() => {
+    obtenerDeseosApi()
+      .then(() => setDeseos(cargarDeseos()))
+      .catch(() => {})
+  }, [])
 
   if (filtros.categoria && !categorias.some((categoria) => String(categoria.id) === filtros.categoria)) {
     categorias.unshift({ id: filtros.categoria, nombre: 'Categoría ' + filtros.categoria })
@@ -281,14 +293,27 @@ export default function CatalogoGeneralPage() {
     }
   }
 
-  const alternarDeseo = (id) => {
+  const alternarDeseo = async (id) => {
     try {
-      const actuales = cargarDeseos()
-      if (actuales.error) throw new Error(actuales.error)
-      const guardado = actuales.items.some((item) => item.id === id)
-      setDeseos(guardado ? quitarDeseo(id) : guardarDeseo(id))
-      setAvisoDeseos({ mensaje: guardado ? 'Producto eliminado de tus deseos.' : 'Producto guardado en tus deseos.', severidad: 'success' })
+      const guardado = idsDeseos.has(String(id))
+      const idNumerico = Number(String(id).replace(/^(producto|servicio)-/, ''))
+
+      if (guardado) {
+        await quitarDeseoApi(idNumerico, 'producto')
+      } else {
+        await guardarDeseoApi(idNumerico, 'producto')
+      }
+
+      // Refresca la lista desde PostgreSQL y actualiza el botón
+      await obtenerDeseosApi()
+      setDeseos(cargarDeseos())
+
+      setAvisoDeseos({
+        mensaje: guardado ? 'Producto eliminado de tus deseos.' : 'Producto guardado en tus deseos.',
+        severidad: 'success',
+      })
     } catch (error) {
+      // Si el backend dice que el producto está inactivo o no hay sesión, muestra la alerta roja
       setAvisoDeseos({ mensaje: error.message, severidad: 'error' })
     }
   }
@@ -393,7 +418,7 @@ export default function CatalogoGeneralPage() {
               ) : visibles.length > 0 ? (
                 <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, minmax(0, 1fr))', lg: 'repeat(3, minmax(0, 1fr))' }, gap: 2.5 }}>
                   {visibles.map((producto) => (
-                    <TarjetaProducto key={producto.id} producto={producto} guardado={idsDeseos.has(producto.id)} onGuardar={alternarDeseo} deseosDeshabilitados={Boolean(deseos.error)} onAgregar={agregar} carritoDeshabilitado={Boolean(carrito.error)} volverA={volverA} />
+                    <TarjetaProducto key={producto.id} producto={producto} guardado={idsDeseos.has(String(producto.id))} onGuardar={alternarDeseo} deseosDeshabilitados={Boolean(deseos.error)} onAgregar={agregar} carritoDeshabilitado={Boolean(carrito.error)} volverA={volverA} />
                   ))}
                 </Box>
               ) : (

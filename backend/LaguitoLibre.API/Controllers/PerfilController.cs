@@ -480,7 +480,6 @@ public async Task<IActionResult> RegistrarEmpresa(
         Rut = rut,
         Razonsocial = request.RazonSocial.Trim(),
         Giro = request.Giro.Trim(),
-
         Paginaweb = string.IsNullOrWhiteSpace(request.PaginaWeb)
             ? null
             : request.PaginaWeb.Trim(),
@@ -517,58 +516,37 @@ public async Task<IActionResult> RegistrarEmpresa(
 public async Task<IActionResult> ActualizarEmpresa(
     [FromBody] ActualizarEmpresaRequest request)
 {
-    // Validar los datos ingresados
     var errores = PerfilValidator.ValidarActualizacionEmpresa(request);
-
     if (errores.Count > 0)
     {
-        return BadReq(
-            "Los datos ingresados no son válidos.",
-            errores.ToArray()
-        );
+        return BadReq("Los datos ingresados no son válidos.", errores.ToArray());
     }
 
     string run = CurrentRun;
 
-    // Buscar al emprendedor y su empresa
+    // 1. Incluimos Empresa y su Direccionlocal
     var emprendedor = await _context.Emprendedor
         .Include(e => e.Empresa)
             .ThenInclude(e => e!.Direccionlocal)
         .FirstOrDefaultAsync(e => e.UsuarioId == run);
 
     if (emprendedor == null)
-    {
         return NotFoundMsg("Emprendedor no encontrado.");
-    }
 
     if (emprendedor.Empresa == null)
-    {
-        return NotFoundMsg(
-            "El emprendedor no tiene una empresa asociada."
-        );
-    }
+        return NotFoundMsg("El emprendedor no tiene una empresa asociada.");
 
     var empresa = emprendedor.Empresa;
 
-    // Impedir la modificación del RUT
     string rut = PerfilValidator.NormalizarRutEmpresa(request.Rut);
-
     if (rut != empresa.Rut)
-    {
         return BadReq("No se permite modificar el RUT de la empresa.");
-    }
 
-    // Comprobar si la empresa está compartida
     bool empresaCompartida = await _context.Emprendedor
-        .AnyAsync(e => e.EmpresaId == empresa.Rut &&
-                       e.UsuarioId != run);
+        .AnyAsync(e => e.EmpresaId == empresa.Rut && e.UsuarioId != run);
 
     if (empresaCompartida)
-    {
-        return Forbidden403(
-            "No se permite modificar una empresa compartida."
-        );
-    }
+        return Forbidden403("No se permite modificar una empresa compartida.");
 
     var direccion = await ResolverDireccionLocalAsync(
         run, request.DireccionLocalId, request.DireccionLocal, empresa.DireccionlocalId);
@@ -578,7 +556,6 @@ public async Task<IActionResult> ActualizarEmpresa(
     // Actualizar los datos
     empresa.Razonsocial = request.RazonSocial.Trim();
     empresa.Giro = request.Giro.Trim();
-
     empresa.Paginaweb = string.IsNullOrWhiteSpace(request.PaginaWeb)
         ? null
         : request.PaginaWeb.Trim();
@@ -592,10 +569,7 @@ public async Task<IActionResult> ActualizarEmpresa(
     }
     catch (DbUpdateException)
     {
-        return StatusCode(
-            500,
-            ApiResponse.Fail("No se pudo actualizar la empresa.")
-        );
+        return StatusCode(500, ApiResponse.Fail("No se pudo actualizar la empresa."));
     }
 
     return Success(DatosEmpresa(empresa), "Empresa actualizada correctamente.");

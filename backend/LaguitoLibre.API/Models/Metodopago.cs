@@ -7,13 +7,17 @@ public partial class Metodopago
 {
     public int Idmetodopago { get; set; }
 
-    public string Nombre { get; set; } = null!;
+    public string? BinId { get; set; }
 
-    public string Tipo { get; set; } = null!;
+    public string ClienteId { get; set; } = null!;
 
-    public int? Ultimosdigitos { get; set; }
+    public string? Ultimosdigitos { get; set; }
 
-    public string? Codigotransferencia { get; set; }
+    public string? Codtransferencia { get; set; }
+
+    public virtual Tarjeta? Bin { get; set; }
+
+    public virtual Cliente Cliente { get; set; } = null!;
 
     public virtual ICollection<Venta> Venta { get; set; } = new List<Venta>();
 }
