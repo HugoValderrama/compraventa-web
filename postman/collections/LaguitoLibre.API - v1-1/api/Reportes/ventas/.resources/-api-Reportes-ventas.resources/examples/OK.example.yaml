@@ -1,0 +1,168 @@
+$kind: http-example
+request:
+  url: "{{baseUrl}}/api/Reportes/ventas?Desde=1994-02-14&Hasta=1994-02-14&Texto=string&Transporte=string&Pagina=308&Tamano=308"
+  method: GET
+  headers:
+    Accept: text/plain
+  queryParams:
+    Desde: 1994-02-14
+    Hasta: 1994-02-14
+    Texto: string
+    Transporte: string
+    Pagina: "308"
+    Tamano: "308"
+  body:
+    type: text
+    content: ""
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "total": "0",
+        "pagina": "5110",
+        "tamano": "-0",
+        "totales": {
+          "neto": "0",
+          "iva": "0",
+          "total": "-0.276401877"
+        },
+        "items": [
+          {
+            "idventa": "-0",
+            "clienteId": "string",
+            "emprendedorId": "string",
+            "fechaventa": "2023-08-03T05:50:50.214Z",
+            "totalsiniva": "0.80876607871",
+            "iva": "-22761",
+            "descuento": "-0",
+            "totalconiva": "-72023",
+            "estadopago": "string"
+          },
+          {
+            "idventa": "0",
+            "clienteId": "string",
+            "emprendedorId": "string",
+            "fechaventa": "2002-03-19T17:08:15.003Z",
+            "totalsiniva": "0",
+            "iva": "-0.87215",
+            "descuento": "-76760",
+            "totalconiva": "549",
+            "estadopago": "string"
+          }
+        ]
+      }
+    $type: |-
+      {
+        "type": "object",
+        "properties": {
+          "total": {
+            "type": [
+              "integer",
+              "string"
+            ],
+            "pattern": "^-?(?:0|[1-9]\\d*)$"
+          },
+          "pagina": {
+            "type": [
+              "integer",
+              "string"
+            ],
+            "pattern": "^-?(?:0|[1-9]\\d*)$"
+          },
+          "tamano": {
+            "type": [
+              "integer",
+              "string"
+            ],
+            "pattern": "^-?(?:0|[1-9]\\d*)$"
+          },
+          "totales": {
+            "type": "object",
+            "properties": {
+              "neto": {
+                "type": [
+                  "number",
+                  "string"
+                ],
+                "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$"
+              },
+              "iva": {
+                "type": [
+                  "number",
+                  "string"
+                ],
+                "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$"
+              },
+              "total": {
+                "type": [
+                  "number",
+                  "string"
+                ],
+                "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$"
+              }
+            }
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "idventa": {
+                  "type": [
+                    "integer",
+                    "string"
+                  ],
+                  "pattern": "^-?(?:0|[1-9]\\d*)$"
+                },
+                "clienteId": {
+                  "type": "string"
+                },
+                "emprendedorId": {
+                  "type": "string"
+                },
+                "fechaventa": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "totalsiniva": {
+                  "type": [
+                    "number",
+                    "string"
+                  ],
+                  "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$"
+                },
+                "iva": {
+                  "type": [
+                    "number",
+                    "string"
+                  ],
+                  "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$"
+                },
+                "descuento": {
+                  "type": [
+                    "number",
+                    "string"
+                  ],
+                  "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$"
+                },
+                "totalconiva": {
+                  "type": [
+                    "number",
+                    "string"
+                  ],
+                  "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$"
+                },
+                "estadopago": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+order: 1000

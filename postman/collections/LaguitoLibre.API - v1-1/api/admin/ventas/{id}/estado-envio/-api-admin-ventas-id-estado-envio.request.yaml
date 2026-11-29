@@ -1,0 +1,46 @@
+$kind: http-request
+name: /api/admin/ventas/:id/estado-envio
+description: ""
+url: "{{baseUrl}}/api/admin/ventas/:id/estado-envio"
+method: PUT
+headers:
+  Content-Type: application/json
+pathVariables:
+  - key: id
+    value: "-68434137"
+    disabled: false
+    description: ""
+    $type: |-
+      {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "integer",
+            "pattern": "^-?(?:0|[1-9]\\d*)$"
+          }
+        },
+        "required": [
+          "value"
+        ]
+      }
+body:
+  type: json
+  content: |-
+    {
+      "estado": "string"
+    }
+  $type: |-
+    {
+      "type": "object",
+      "properties": {
+        "estado": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "estado"
+      ]
+    }
+settings: {}
+examples: ./.resources/-api-admin-ventas-id-estado-envio.resources/examples
+order: 1000

@@ -1,0 +1,45 @@
+$kind: http-request
+name: /api/Reportes/historial/pdf
+description: ""
+url: "{{baseUrl}}/api/Reportes/historial/pdf?desde=1994-02-14&hasta=1994-02-14&clienteId=string"
+method: GET
+queryParams:
+  - key: desde
+    value: 1994-02-14
+    disabled: false
+    description: ""
+    $type: |-
+      {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string",
+            "format": "date"
+          }
+        }
+      }
+  - key: hasta
+    value: 1994-02-14
+    disabled: false
+    description: ""
+    $type: |-
+      {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string",
+            "format": "date"
+          }
+        }
+      }
+  - key: clienteId
+    value: string
+    disabled: false
+    description: ""
+    $type: string
+body:
+  type: text
+  content: ""
+settings: {}
+examples: ./.resources/-api-Reportes-historial-pdf.resources/examples
+order: 1000

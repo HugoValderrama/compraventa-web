@@ -1,0 +1,162 @@
+$kind: http-example
+request:
+  url: "{{baseUrl}}/api/Compras?Desde=1994-02-14&Hasta=1994-02-14&EstadoPago=string&Pagina=308&Tamano=308"
+  method: GET
+  headers:
+    Accept: text/plain
+  queryParams:
+    Desde: 1994-02-14
+    Hasta: 1994-02-14
+    EstadoPago: string
+    Pagina: "308"
+    Tamano: "308"
+  body:
+    type: text
+    content: ""
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "total": "-15",
+        "pagina": "68171858",
+        "tamano": "-638828353",
+        "items": [
+          {
+            "idventa": "0",
+            "emprendedorId": "string",
+            "clienteId": "string",
+            "fechaventa": "2009-04-17T12:23:42.923Z",
+            "totalsiniva": "-0",
+            "iva": "842.17536690",
+            "descuento": "9885777",
+            "totalconiva": "0.6693",
+            "costoEnvio": "-0",
+            "totalAPagar": "0.9",
+            "estadopago": "string",
+            "estadoPedido": "string"
+          },
+          {
+            "idventa": "-4843395406",
+            "emprendedorId": "string",
+            "clienteId": "string",
+            "fechaventa": "1978-09-15T00:59:33.518Z",
+            "totalsiniva": "0",
+            "iva": "-4886888217",
+            "descuento": "22",
+            "totalconiva": "0",
+            "costoEnvio": "-209.21569807864",
+            "totalAPagar": "-0.14",
+            "estadopago": "string",
+            "estadoPedido": "string"
+          }
+        ]
+      }
+    $type: |-
+      {
+        "type": "object",
+        "properties": {
+          "total": {
+            "type": [
+              "integer",
+              "string"
+            ],
+            "pattern": "^-?(?:0|[1-9]\\d*)$"
+          },
+          "pagina": {
+            "type": [
+              "integer",
+              "string"
+            ],
+            "pattern": "^-?(?:0|[1-9]\\d*)$"
+          },
+          "tamano": {
+            "type": [
+              "integer",
+              "string"
+            ],
+            "pattern": "^-?(?:0|[1-9]\\d*)$"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "idventa": {
+                  "type": [
+                    "integer",
+                    "string"
+                  ],
+                  "pattern": "^-?(?:0|[1-9]\\d*)$"
+                },
+                "emprendedorId": {
+                  "type": "string"
+                },
+                "clienteId": {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
+                },
+                "fechaventa": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "totalsiniva": {
+                  "type": [
+                    "number",
+                    "string"
+                  ],
+                  "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$"
+                },
+                "iva": {
+                  "type": [
+                    "number",
+                    "string"
+                  ],
+                  "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$"
+                },
+                "descuento": {
+                  "type": [
+                    "number",
+                    "string"
+                  ],
+                  "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$"
+                },
+                "totalconiva": {
+                  "type": [
+                    "number",
+                    "string"
+                  ],
+                  "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$"
+                },
+                "costoEnvio": {
+                  "type": [
+                    "number",
+                    "string"
+                  ],
+                  "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$"
+                },
+                "totalAPagar": {
+                  "type": [
+                    "number",
+                    "string"
+                  ],
+                  "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$"
+                },
+                "estadopago": {
+                  "type": "string"
+                },
+                "estadoPedido": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+order: 1000

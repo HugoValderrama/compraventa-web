@@ -1,0 +1,29 @@
+$kind: http-request
+name: /api/Deseos/servicios/:idBien
+description: ""
+url: "{{baseUrl}}/api/Deseos/servicios/:idBien"
+method: DELETE
+pathVariables:
+  - key: idBien
+    value: "-68434137"
+    disabled: false
+    description: ""
+    $type: |-
+      {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "integer",
+            "pattern": "^-?(?:0|[1-9]\\d*)$"
+          }
+        },
+        "required": [
+          "value"
+        ]
+      }
+body:
+  type: text
+  content: ""
+settings: {}
+examples: ./.resources/-api-Deseos-servicios-idBien-1.resources/examples
+order: 2000

@@ -1,0 +1,46 @@
+$kind: http-request
+name: /api/Mensajeria/ventas/:ventaId/mensajes
+description: ""
+url: "{{baseUrl}}/api/Mensajeria/ventas/:ventaId/mensajes"
+method: POST
+headers:
+  Content-Type: application/json
+pathVariables:
+  - key: ventaId
+    value: "-68434137"
+    disabled: false
+    description: ""
+    $type: |-
+      {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "integer",
+            "pattern": "^-?(?:0|[1-9]\\d*)$"
+          }
+        },
+        "required": [
+          "value"
+        ]
+      }
+body:
+  type: json
+  content: |-
+    {
+      "texto": "string"
+    }
+  $type: |-
+    {
+      "type": "object",
+      "properties": {
+        "texto": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "texto"
+      ]
+    }
+settings: {}
+examples: ./.resources/-api-Mensajeria-ventas-ventaId-mensajes.resources/examples
+order: 1000

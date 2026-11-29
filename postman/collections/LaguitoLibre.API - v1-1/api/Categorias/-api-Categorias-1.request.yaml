@@ -1,0 +1,39 @@
+$kind: http-request
+name: /api/Categorias
+description: ""
+url: "{{baseUrl}}/api/Categorias"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "nombre": "string",
+      "categoriaPadreId": "-0"
+    }
+  $type: |-
+    {
+      "type": "object",
+      "properties": {
+        "nombre": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 60
+        },
+        "categoriaPadreId": {
+          "type": [
+            "null",
+            "integer",
+            "string"
+          ],
+          "pattern": "^-?(?:0|[1-9]\\d*)$"
+        }
+      },
+      "required": [
+        "nombre"
+      ]
+    }
+settings: {}
+examples: ./.resources/-api-Categorias-1.resources/examples
+order: 2000

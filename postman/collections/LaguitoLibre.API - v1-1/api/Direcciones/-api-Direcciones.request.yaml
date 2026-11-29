@@ -1,0 +1,11 @@
+$kind: http-request
+name: /api/Direcciones
+description: ""
+url: "{{baseUrl}}/api/Direcciones"
+method: GET
+body:
+  type: text
+  content: ""
+settings: {}
+examples: ./.resources/-api-Direcciones.resources/examples
+order: 1000

@@ -1,0 +1,56 @@
+$kind: http-request
+name: /api/Direcciones
+description: ""
+url: "{{baseUrl}}/api/Direcciones"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "calle": "string",
+      "numero": "2056132202",
+      "departamento": "string",
+      "comunaId": "-3036918519",
+      "codigoPostal": "0"
+    }
+  $type: |-
+    {
+      "type": "object",
+      "properties": {
+        "calle": {
+          "type": "string"
+        },
+        "numero": {
+          "type": [
+            "integer",
+            "string"
+          ],
+          "pattern": "^-?(?:0|[1-9]\\d*)$"
+        },
+        "departamento": {
+          "type": [
+            "null",
+            "string"
+          ]
+        },
+        "comunaId": {
+          "type": [
+            "integer",
+            "string"
+          ],
+          "pattern": "^-?(?:0|[1-9]\\d*)$"
+        },
+        "codigoPostal": {
+          "type": [
+            "integer",
+            "string"
+          ],
+          "pattern": "^-?(?:0|[1-9]\\d*)$"
+        }
+      }
+    }
+settings: {}
+examples: ./.resources/-api-Direcciones-1.resources/examples
+order: 2000

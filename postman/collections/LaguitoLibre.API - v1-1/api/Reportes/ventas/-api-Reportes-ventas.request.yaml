@@ -1,0 +1,80 @@
+$kind: http-request
+name: /api/Reportes/ventas
+description: ""
+url: "{{baseUrl}}/api/Reportes/ventas?Desde=1994-02-14&Hasta=1994-02-14&Texto=string&Transporte=string&Pagina=308&Tamano=308"
+method: GET
+headers:
+  Accept: text/plain
+queryParams:
+  - key: Desde
+    value: 1994-02-14
+    disabled: false
+    description: ""
+    $type: |-
+      {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string",
+            "format": "date"
+          }
+        }
+      }
+  - key: Hasta
+    value: 1994-02-14
+    disabled: false
+    description: ""
+    $type: |-
+      {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string",
+            "format": "date"
+          }
+        }
+      }
+  - key: Texto
+    value: string
+    disabled: false
+    description: ""
+    $type: string
+  - key: Transporte
+    value: string
+    disabled: false
+    description: ""
+    $type: string
+  - key: Pagina
+    value: "308"
+    disabled: false
+    description: ""
+    $type: |-
+      {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "integer",
+            "pattern": "^-?(?:0|[1-9]\\d*)$"
+          }
+        }
+      }
+  - key: Tamano
+    value: "308"
+    disabled: false
+    description: ""
+    $type: |-
+      {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "integer",
+            "pattern": "^-?(?:0|[1-9]\\d*)$"
+          }
+        }
+      }
+body:
+  type: text
+  content: ""
+settings: {}
+examples: ./.resources/-api-Reportes-ventas.resources/examples
+order: 1000

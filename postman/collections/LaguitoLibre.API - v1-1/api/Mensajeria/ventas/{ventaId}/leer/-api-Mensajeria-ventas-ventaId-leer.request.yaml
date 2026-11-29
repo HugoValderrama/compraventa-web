@@ -1,0 +1,29 @@
+$kind: http-request
+name: /api/Mensajeria/ventas/:ventaId/leer
+description: ""
+url: "{{baseUrl}}/api/Mensajeria/ventas/:ventaId/leer"
+method: PUT
+pathVariables:
+  - key: ventaId
+    value: "-68434137"
+    disabled: false
+    description: ""
+    $type: |-
+      {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "integer",
+            "pattern": "^-?(?:0|[1-9]\\d*)$"
+          }
+        },
+        "required": [
+          "value"
+        ]
+      }
+body:
+  type: text
+  content: ""
+settings: {}
+examples: ./.resources/-api-Mensajeria-ventas-ventaId-leer.resources/examples
+order: 1000

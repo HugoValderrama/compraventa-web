@@ -1,0 +1,17 @@
+$kind: http-example
+request:
+  url: "{{baseUrl}}/api/admin/dashboard/comercial?Desde=1994-02-14&Hasta=1994-02-14"
+  method: GET
+  queryParams:
+    Desde: 1994-02-14
+    Hasta: 1994-02-14
+  body:
+    type: text
+    content: ""
+response:
+  statusCode: 200
+  statusText: OK
+  body:
+    type: text
+    content: ""
+order: 1000

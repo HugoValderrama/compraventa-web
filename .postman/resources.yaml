@@ -5,6 +5,8 @@ workspace:
 localResources:
   specs:
     - ../postman/specs/LaguitoLibre.API | v1/index.json
+    - ../postman/specs/LaguitoLibre.API | v1-1/index.json
 resourceNameMappings:
   specs:
     - ../postman/specs/LaguitoLibre.API | v1/index.json: LaguitoLibre.API | v1
+    - ../postman/specs/LaguitoLibre.API | v1-1/index.json: LaguitoLibre.API | v1

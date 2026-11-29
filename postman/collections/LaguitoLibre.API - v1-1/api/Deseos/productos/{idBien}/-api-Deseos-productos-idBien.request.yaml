@@ -1,0 +1,29 @@
+$kind: http-request
+name: /api/Deseos/productos/:idBien
+description: ""
+url: "{{baseUrl}}/api/Deseos/productos/:idBien"
+method: POST
+pathVariables:
+  - key: idBien
+    value: "-68434137"
+    disabled: false
+    description: ""
+    $type: |-
+      {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "integer",
+            "pattern": "^-?(?:0|[1-9]\\d*)$"
+          }
+        },
+        "required": [
+          "value"
+        ]
+      }
+body:
+  type: text
+  content: ""
+settings: {}
+examples: ./.resources/-api-Deseos-productos-idBien.resources/examples
+order: 1000

@@ -1,0 +1,34 @@
+$kind: http-request
+name: /api/Auth/login
+description: ""
+url: "{{baseUrl}}/api/Auth/login"
+method: POST
+headers:
+  Content-Type: application/json
+  Accept: text/plain
+body:
+  type: json
+  content: |-
+    {
+      "run": "string",
+      "clave": "string"
+    }
+  $type: |-
+    {
+      "type": "object",
+      "properties": {
+        "run": {
+          "type": "string"
+        },
+        "clave": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "run",
+        "clave"
+      ]
+    }
+settings: {}
+examples: ./.resources/-api-Auth-login.resources/examples
+order: 1000

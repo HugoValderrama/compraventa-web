@@ -1,0 +1,13 @@
+$kind: http-request
+name: /api/Pedidos/transportes
+description: ""
+url: "{{baseUrl}}/api/Pedidos/transportes"
+method: GET
+headers:
+  Accept: text/plain
+body:
+  type: text
+  content: ""
+settings: {}
+examples: ./.resources/-api-Pedidos-transportes.resources/examples
+order: 1000

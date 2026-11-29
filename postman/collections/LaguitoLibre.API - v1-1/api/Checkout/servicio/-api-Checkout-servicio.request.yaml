@@ -1,0 +1,103 @@
+$kind: http-request
+name: /api/Checkout/servicio
+description: ""
+url: "{{baseUrl}}/api/Checkout/servicio"
+method: POST
+headers:
+  Content-Type: application/json
+  Accept: text/plain
+body:
+  type: json
+  content: |-
+    {
+      "pago": {
+        "tipo": "string",
+        "nombre": "string",
+        "ultimosDigitos": null,
+        "codigoTransferencia": "string"
+      },
+      "items": [
+        {
+          "servicioId": "-0",
+          "cantidad": "1"
+        }
+      ],
+      "direccionId": "0"
+    }
+  $type: |-
+    {
+      "type": "object",
+      "properties": {
+        "pago": {
+          "type": "object",
+          "properties": {
+            "tipo": {
+              "type": "string"
+            },
+            "nombre": {
+              "type": "string",
+              "minLength": 0,
+              "maxLength": 60
+            },
+            "ultimosDigitos": {
+              "type": [
+                "null",
+                "string"
+              ]
+            },
+            "codigoTransferencia": {
+              "type": [
+                "null",
+                "string"
+              ]
+            }
+          },
+          "required": [
+            "tipo",
+            "nombre"
+          ]
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "servicioId": {
+                "type": [
+                  "integer",
+                  "string"
+                ],
+                "pattern": "^-?(?:0|[1-9]\\d*)$"
+              },
+              "cantidad": {
+                "type": [
+                  "integer",
+                  "string"
+                ],
+                "minimum": 1,
+                "maximum": 1000,
+                "pattern": "^-?(?:0|[1-9]\\d*)$"
+              }
+            },
+            "required": [
+              "servicioId"
+            ]
+          }
+        },
+        "direccionId": {
+          "type": [
+            "null",
+            "integer",
+            "string"
+          ],
+          "pattern": "^-?(?:0|[1-9]\\d*)$"
+        }
+      },
+      "required": [
+        "pago",
+        "items"
+      ]
+    }
+settings: {}
+examples: ./.resources/-api-Checkout-servicio.resources/examples
+order: 1000

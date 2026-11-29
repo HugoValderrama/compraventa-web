@@ -1,0 +1,21 @@
+$kind: http-example
+request:
+  url: "{{baseUrl}}/api/Mensajeria/ventas/:ventaId/mensajes"
+  method: POST
+  headers:
+    Content-Type: application/json
+  pathVariables:
+    ventaId: "-68434137"
+  body:
+    type: json
+    content: |-
+      {
+        "texto": "string"
+      }
+response:
+  statusCode: 200
+  statusText: OK
+  body:
+    type: text
+    content: ""
+order: 1000

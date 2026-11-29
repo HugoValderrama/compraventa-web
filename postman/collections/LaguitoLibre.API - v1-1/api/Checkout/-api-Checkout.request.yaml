@@ -1,0 +1,69 @@
+$kind: http-request
+name: /api/Checkout
+description: ""
+url: "{{baseUrl}}/api/Checkout"
+method: POST
+headers:
+  Content-Type: application/json
+  Accept: text/plain
+body:
+  type: json
+  content: |-
+    {
+      "pago": {
+        "tipo": "string",
+        "nombre": "string",
+        "ultimosDigitos": "string",
+        "codigoTransferencia": "string"
+      },
+      "direccionId": "-45684"
+    }
+  $type: |-
+    {
+      "type": "object",
+      "properties": {
+        "pago": {
+          "type": "object",
+          "properties": {
+            "tipo": {
+              "type": "string"
+            },
+            "nombre": {
+              "type": "string",
+              "minLength": 0,
+              "maxLength": 60
+            },
+            "ultimosDigitos": {
+              "type": [
+                "null",
+                "string"
+              ]
+            },
+            "codigoTransferencia": {
+              "type": [
+                "null",
+                "string"
+              ]
+            }
+          },
+          "required": [
+            "tipo",
+            "nombre"
+          ]
+        },
+        "direccionId": {
+          "type": [
+            "null",
+            "integer",
+            "string"
+          ],
+          "pattern": "^-?(?:0|[1-9]\\d*)$"
+        }
+      },
+      "required": [
+        "pago"
+      ]
+    }
+settings: {}
+examples: ./.resources/-api-Checkout.resources/examples
+order: 2000

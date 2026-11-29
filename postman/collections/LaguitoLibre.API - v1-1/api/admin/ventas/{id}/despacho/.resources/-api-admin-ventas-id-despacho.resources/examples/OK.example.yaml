@@ -1,0 +1,26 @@
+$kind: http-example
+request:
+  url: "{{baseUrl}}/api/admin/ventas/:id/despacho"
+  method: PUT
+  headers:
+    Content-Type: application/json
+  pathVariables:
+    id: "-68434137"
+  body:
+    type: json
+    content: |-
+      {
+        "empresaTransporteId": null,
+        "ancho": "9939.1",
+        "alto": "0",
+        "fondo": "668215.1148",
+        "peso": "-0.4147360944",
+        "costoEnvio": "0"
+      }
+response:
+  statusCode: 200
+  statusText: OK
+  body:
+    type: text
+    content: ""
+order: 1000

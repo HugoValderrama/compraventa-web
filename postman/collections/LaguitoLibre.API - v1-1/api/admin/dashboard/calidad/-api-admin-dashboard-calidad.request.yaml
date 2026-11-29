@@ -1,0 +1,40 @@
+$kind: http-request
+name: /api/admin/dashboard/calidad
+description: ""
+url: "{{baseUrl}}/api/admin/dashboard/calidad?Desde=1994-02-14&Hasta=1994-02-14"
+method: GET
+queryParams:
+  - key: Desde
+    value: 1994-02-14
+    disabled: false
+    description: ""
+    $type: |-
+      {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string",
+            "format": "date"
+          }
+        }
+      }
+  - key: Hasta
+    value: 1994-02-14
+    disabled: false
+    description: ""
+    $type: |-
+      {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string",
+            "format": "date"
+          }
+        }
+      }
+body:
+  type: text
+  content: ""
+settings: {}
+examples: ./.resources/-api-admin-dashboard-calidad.resources/examples
+order: 1000

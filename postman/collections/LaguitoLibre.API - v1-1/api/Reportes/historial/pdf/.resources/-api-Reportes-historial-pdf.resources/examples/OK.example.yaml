@@ -1,0 +1,18 @@
+$kind: http-example
+request:
+  url: "{{baseUrl}}/api/Reportes/historial/pdf?desde=1994-02-14&hasta=1994-02-14&clienteId=string"
+  method: GET
+  queryParams:
+    desde: 1994-02-14
+    hasta: 1994-02-14
+    clienteId: string
+  body:
+    type: text
+    content: ""
+response:
+  statusCode: 200
+  statusText: OK
+  body:
+    type: text
+    content: ""
+order: 1000

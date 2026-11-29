@@ -1,0 +1,11 @@
+$kind: http-request
+name: /api/Categorias
+description: ""
+url: "{{baseUrl}}/api/Categorias"
+method: GET
+body:
+  type: text
+  content: ""
+settings: {}
+examples: ./.resources/-api-Categorias.resources/examples
+order: 1000

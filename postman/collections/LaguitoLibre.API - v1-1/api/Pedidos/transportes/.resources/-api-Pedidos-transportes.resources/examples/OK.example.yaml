@@ -1,0 +1,51 @@
+$kind: http-example
+request:
+  url: "{{baseUrl}}/api/Pedidos/transportes"
+  method: GET
+  headers:
+    Accept: text/plain
+  body:
+    type: text
+    content: ""
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      [
+        {
+          "rut": "string",
+          "razonSocial": "string",
+          "telefono": null
+        },
+        {
+          "rut": "string",
+          "razonSocial": "string",
+          "telefono": "string"
+        }
+      ]
+    $type: |-
+      {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "rut": {
+              "type": "string"
+            },
+            "razonSocial": {
+              "type": "string"
+            },
+            "telefono": {
+              "type": [
+                "null",
+                "string"
+              ]
+            }
+          }
+        }
+      }
+order: 1000

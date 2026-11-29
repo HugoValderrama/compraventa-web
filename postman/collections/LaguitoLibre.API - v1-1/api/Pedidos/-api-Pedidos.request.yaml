@@ -1,0 +1,89 @@
+$kind: http-request
+name: /api/Pedidos
+description: ""
+url: "{{baseUrl}}/api/Pedidos?Desde=1994-02-14&Hasta=1994-02-14&EstadoPago=string&EstadoEnvio=string&Transporte=string&Pagina=-92667&Tamano=-953078"
+method: GET
+headers:
+  Accept: text/plain
+queryParams:
+  - key: Desde
+    value: 1994-02-14
+    disabled: false
+    description: ""
+    $type: |-
+      {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string",
+            "format": "date"
+          }
+        }
+      }
+  - key: Hasta
+    value: 1994-02-14
+    disabled: false
+    description: ""
+    $type: |-
+      {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string",
+            "format": "date"
+          }
+        }
+      }
+  - key: EstadoPago
+    value: string
+    disabled: false
+    description: ""
+    $type: string
+  - key: EstadoEnvio
+    value: string
+    disabled: false
+    description: ""
+    $type: string
+  - key: Transporte
+    value: string
+    disabled: false
+    description: ""
+    $type: string
+  - key: Pagina
+    value: "-92667"
+    disabled: false
+    description: ""
+    $type: |-
+      {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647,
+            "pattern": "^-?(?:0|[1-9]\\d*)$"
+          }
+        }
+      }
+  - key: Tamano
+    value: "-953078"
+    disabled: false
+    description: ""
+    $type: |-
+      {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100,
+            "pattern": "^-?(?:0|[1-9]\\d*)$"
+          }
+        }
+      }
+body:
+  type: text
+  content: ""
+settings: {}
+examples: ./.resources/-api-Pedidos.resources/examples
+order: 1000

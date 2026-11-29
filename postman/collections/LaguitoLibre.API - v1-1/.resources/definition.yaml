@@ -1,0 +1,12 @@
+$kind: collection
+name: LaguitoLibre.API | v1
+description: ""
+variables:
+  baseUrl: http://localhost:7173
+  token: ""
+auth:
+  - id: d2b0e577-5c99-4751-8ba6-68e4023cab41
+    type: bearer
+    name: Bearer Token
+    credentials:
+      token: "{{token}}"

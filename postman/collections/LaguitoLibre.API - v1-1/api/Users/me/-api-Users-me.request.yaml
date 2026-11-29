@@ -1,0 +1,11 @@
+$kind: http-request
+name: /api/Users/me
+description: ""
+url: "{{baseUrl}}/api/Users/me"
+method: GET
+body:
+  type: text
+  content: ""
+settings: {}
+examples: ./.resources/-api-Users-me.resources/examples
+order: 1000

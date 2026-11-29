@@ -1,0 +1,29 @@
+$kind: http-request
+name: /api/Ubicaciones/regiones/:regionId/provincias
+description: ""
+url: "{{baseUrl}}/api/Ubicaciones/regiones/:regionId/provincias"
+method: GET
+pathVariables:
+  - key: regionId
+    value: "-68434137"
+    disabled: false
+    description: ""
+    $type: |-
+      {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "integer",
+            "pattern": "^-?(?:0|[1-9]\\d*)$"
+          }
+        },
+        "required": [
+          "value"
+        ]
+      }
+body:
+  type: text
+  content: ""
+settings: {}
+examples: ./.resources/-api-Ubicaciones-regiones-regionId-provincias.resources/examples
+order: 1000

@@ -1,0 +1,102 @@
+$kind: http-request
+name: /api/Pedidos/:id/despacho
+description: ""
+url: "{{baseUrl}}/api/Pedidos/:id/despacho"
+method: PUT
+headers:
+  Content-Type: application/json
+  Accept: text/plain
+pathVariables:
+  - key: id
+    value: "-68434137"
+    disabled: false
+    description: ""
+    $type: |-
+      {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "integer",
+            "pattern": "^-?(?:0|[1-9]\\d*)$"
+          }
+        },
+        "required": [
+          "value"
+        ]
+      }
+body:
+  type: json
+  content: |-
+    {
+      "empresaTransporteId": null,
+      "ancho": "9939.1",
+      "alto": "0",
+      "fondo": "668215.1148",
+      "peso": "-0.4147360944",
+      "costoEnvio": "0"
+    }
+  $type: |-
+    {
+      "type": "object",
+      "properties": {
+        "empresaTransporteId": {
+          "type": [
+            "null",
+            "string"
+          ]
+        },
+        "ancho": {
+          "type": [
+            "null",
+            "number",
+            "string"
+          ],
+          "minimum": 0.01,
+          "maximum": 1000,
+          "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$"
+        },
+        "alto": {
+          "type": [
+            "null",
+            "number",
+            "string"
+          ],
+          "minimum": 0.01,
+          "maximum": 1000,
+          "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$"
+        },
+        "fondo": {
+          "type": [
+            "null",
+            "number",
+            "string"
+          ],
+          "minimum": 0.01,
+          "maximum": 1000,
+          "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$"
+        },
+        "peso": {
+          "type": [
+            "null",
+            "number",
+            "string"
+          ],
+          "minimum": 0.01,
+          "maximum": 100000,
+          "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$"
+        },
+        "costoEnvio": {
+          "type": [
+            "null",
+            "integer",
+            "string"
+          ],
+          "minimum": 0,
+          "maximum": 10000000,
+          "pattern": "^-?(?:0|[1-9]\\d*)$"
+        }
+      }
+    }
+settings: {}
+examples: ./.resources/-api-Pedidos-id-despacho.resources/examples
+order: 1000

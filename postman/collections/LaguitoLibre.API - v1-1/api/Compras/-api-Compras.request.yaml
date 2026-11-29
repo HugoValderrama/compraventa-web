@@ -1,0 +1,75 @@
+$kind: http-request
+name: /api/Compras
+description: ""
+url: "{{baseUrl}}/api/Compras?Desde=1994-02-14&Hasta=1994-02-14&EstadoPago=string&Pagina=308&Tamano=308"
+method: GET
+headers:
+  Accept: text/plain
+queryParams:
+  - key: Desde
+    value: 1994-02-14
+    disabled: false
+    description: ""
+    $type: |-
+      {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string",
+            "format": "date"
+          }
+        }
+      }
+  - key: Hasta
+    value: 1994-02-14
+    disabled: false
+    description: ""
+    $type: |-
+      {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string",
+            "format": "date"
+          }
+        }
+      }
+  - key: EstadoPago
+    value: string
+    disabled: false
+    description: ""
+    $type: string
+  - key: Pagina
+    value: "308"
+    disabled: false
+    description: ""
+    $type: |-
+      {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "integer",
+            "pattern": "^-?(?:0|[1-9]\\d*)$"
+          }
+        }
+      }
+  - key: Tamano
+    value: "308"
+    disabled: false
+    description: ""
+    $type: |-
+      {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "integer",
+            "pattern": "^-?(?:0|[1-9]\\d*)$"
+          }
+        }
+      }
+body:
+  type: text
+  content: ""
+settings: {}
+examples: ./.resources/-api-Compras.resources/examples
+order: 1000

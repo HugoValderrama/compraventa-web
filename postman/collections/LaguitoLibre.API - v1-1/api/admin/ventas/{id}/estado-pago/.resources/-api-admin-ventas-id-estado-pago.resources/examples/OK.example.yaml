@@ -1,0 +1,21 @@
+$kind: http-example
+request:
+  url: "{{baseUrl}}/api/admin/ventas/:id/estado-pago"
+  method: PUT
+  headers:
+    Content-Type: application/json
+  pathVariables:
+    id: "-68434137"
+  body:
+    type: json
+    content: |-
+      {
+        "estado": "string"
+      }
+response:
+  statusCode: 200
+  statusText: OK
+  body:
+    type: text
+    content: ""
+order: 1000

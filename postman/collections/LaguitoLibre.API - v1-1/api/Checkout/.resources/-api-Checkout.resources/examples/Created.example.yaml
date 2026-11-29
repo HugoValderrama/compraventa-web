@@ -1,0 +1,132 @@
+$kind: http-example
+request:
+  url: "{{baseUrl}}/api/Checkout"
+  method: POST
+  headers:
+    Content-Type: application/json
+    Accept: text/plain
+  body:
+    type: json
+    content: |-
+      {
+        "pago": {
+          "tipo": "string",
+          "nombre": "string",
+          "ultimosDigitos": "string",
+          "codigoTransferencia": "string"
+        },
+        "direccionId": "-45684"
+      }
+response:
+  statusCode: 201
+  statusText: Created
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "mensaje": "string",
+        "ventas": [
+          {
+            "idVenta": "-0",
+            "emprendedorId": "string",
+            "totalSinIva": "-930.9833502635",
+            "iva": "0.2151",
+            "descuento": "7",
+            "totalConIva": "-1860114.0",
+            "costoEnvio": "-0",
+            "totalAPagar": "-8482",
+            "estadoPago": "string",
+            "estadoPedido": "string"
+          },
+          {
+            "idVenta": "85777770772",
+            "emprendedorId": "string",
+            "totalSinIva": "91",
+            "iva": "0.97084",
+            "descuento": "-0.99255750262",
+            "totalConIva": "-0.8",
+            "costoEnvio": "-0",
+            "totalAPagar": "0.8950",
+            "estadoPago": "string",
+            "estadoPedido": "string"
+          }
+        ]
+      }
+    $type: |-
+      {
+        "type": "object",
+        "properties": {
+          "mensaje": {
+            "type": "string"
+          },
+          "ventas": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "idVenta": {
+                  "type": [
+                    "integer",
+                    "string"
+                  ],
+                  "pattern": "^-?(?:0|[1-9]\\d*)$"
+                },
+                "emprendedorId": {
+                  "type": "string"
+                },
+                "totalSinIva": {
+                  "type": [
+                    "number",
+                    "string"
+                  ],
+                  "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$"
+                },
+                "iva": {
+                  "type": [
+                    "number",
+                    "string"
+                  ],
+                  "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$"
+                },
+                "descuento": {
+                  "type": [
+                    "number",
+                    "string"
+                  ],
+                  "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$"
+                },
+                "totalConIva": {
+                  "type": [
+                    "number",
+                    "string"
+                  ],
+                  "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$"
+                },
+                "costoEnvio": {
+                  "type": [
+                    "number",
+                    "string"
+                  ],
+                  "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$"
+                },
+                "totalAPagar": {
+                  "type": [
+                    "number",
+                    "string"
+                  ],
+                  "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$"
+                },
+                "estadoPago": {
+                  "type": "string"
+                },
+                "estadoPedido": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+order: 1000

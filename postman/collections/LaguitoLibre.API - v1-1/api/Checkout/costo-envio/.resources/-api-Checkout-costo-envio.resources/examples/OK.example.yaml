@@ -1,0 +1,71 @@
+$kind: http-example
+request:
+  url: "{{baseUrl}}/api/Checkout/costo-envio"
+  method: GET
+  headers:
+    Accept: text/plain
+  body:
+    type: text
+    content: ""
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "envios": [
+          {
+            "emprendedorId": "string",
+            "kgFacturables": "22810",
+            "costoEnvio": "-0.564174"
+          },
+          {
+            "emprendedorId": "string",
+            "kgFacturables": "-0",
+            "costoEnvio": "-60182186.63"
+          }
+        ],
+        "total": "-913847030"
+      }
+    $type: |-
+      {
+        "type": "object",
+        "properties": {
+          "envios": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "emprendedorId": {
+                  "type": "string"
+                },
+                "kgFacturables": {
+                  "type": [
+                    "number",
+                    "string"
+                  ],
+                  "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$"
+                },
+                "costoEnvio": {
+                  "type": [
+                    "number",
+                    "string"
+                  ],
+                  "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$"
+                }
+              }
+            }
+          },
+          "total": {
+            "type": [
+              "number",
+              "string"
+            ],
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$"
+          }
+        }
+      }
+order: 1000

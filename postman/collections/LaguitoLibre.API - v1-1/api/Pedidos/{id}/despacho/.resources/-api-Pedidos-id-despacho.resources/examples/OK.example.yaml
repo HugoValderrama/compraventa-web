@@ -1,0 +1,324 @@
+$kind: http-example
+request:
+  url: "{{baseUrl}}/api/Pedidos/:id/despacho"
+  method: PUT
+  headers:
+    Content-Type: application/json
+    Accept: text/plain
+  pathVariables:
+    id: "-68434137"
+  body:
+    type: json
+    content: |-
+      {
+        "empresaTransporteId": null,
+        "ancho": "9939.1",
+        "alto": "0",
+        "fondo": "668215.1148",
+        "peso": "-0.4147360944",
+        "costoEnvio": "0"
+      }
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "idVenta": "0",
+        "fecha": "1987-04-30T22:23:57.778Z",
+        "clienteId": "string",
+        "emprendedorId": "string",
+        "estadoPago": "string",
+        "estadoPedido": "string",
+        "totalSinIva": "-0",
+        "iva": "80771",
+        "descuento": "-47",
+        "totalConIva": "117",
+        "costoEnvio": "0",
+        "totalAPagar": "-62960",
+        "descripcion": null,
+        "pago": {
+          "tipo": "string",
+          "nombre": "string",
+          "ultimosDigitos": null,
+          "codigoTransferencia": "string"
+        },
+        "lineas": [
+          {
+            "tipo": "string",
+            "itemId": "-35067031",
+            "nombre": "string",
+            "variante": "string",
+            "cantidad": "67060243",
+            "precioUnitario": "95160062",
+            "subtotal": "0"
+          },
+          {
+            "tipo": "string",
+            "itemId": "-89219",
+            "nombre": "string",
+            "variante": null,
+            "cantidad": "-726562",
+            "precioUnitario": "18036",
+            "subtotal": "0"
+          }
+        ],
+        "despacho": null
+      }
+    $type: |-
+      {
+        "type": "object",
+        "properties": {
+          "idVenta": {
+            "type": [
+              "integer",
+              "string"
+            ],
+            "pattern": "^-?(?:0|[1-9]\\d*)$"
+          },
+          "fecha": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "clienteId": {
+            "type": "string"
+          },
+          "emprendedorId": {
+            "type": "string"
+          },
+          "estadoPago": {
+            "type": "string"
+          },
+          "estadoPedido": {
+            "type": "string"
+          },
+          "totalSinIva": {
+            "type": [
+              "integer",
+              "string"
+            ],
+            "pattern": "^-?(?:0|[1-9]\\d*)$"
+          },
+          "iva": {
+            "type": [
+              "integer",
+              "string"
+            ],
+            "pattern": "^-?(?:0|[1-9]\\d*)$"
+          },
+          "descuento": {
+            "type": [
+              "integer",
+              "string"
+            ],
+            "pattern": "^-?(?:0|[1-9]\\d*)$"
+          },
+          "totalConIva": {
+            "type": [
+              "integer",
+              "string"
+            ],
+            "pattern": "^-?(?:0|[1-9]\\d*)$"
+          },
+          "costoEnvio": {
+            "type": [
+              "integer",
+              "string"
+            ],
+            "pattern": "^-?(?:0|[1-9]\\d*)$"
+          },
+          "totalAPagar": {
+            "type": [
+              "integer",
+              "string"
+            ],
+            "pattern": "^-?(?:0|[1-9]\\d*)$"
+          },
+          "descripcion": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "pago": {
+            "type": "object",
+            "properties": {
+              "tipo": {
+                "type": "string"
+              },
+              "nombre": {
+                "type": "string"
+              },
+              "ultimosDigitos": {
+                "type": [
+                  "null",
+                  "string"
+                ]
+              },
+              "codigoTransferencia": {
+                "type": [
+                  "null",
+                  "string"
+                ]
+              }
+            },
+            "required": [
+              "tipo",
+              "nombre",
+              "ultimosDigitos",
+              "codigoTransferencia"
+            ]
+          },
+          "lineas": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "tipo": {
+                  "type": "string"
+                },
+                "itemId": {
+                  "type": [
+                    "integer",
+                    "string"
+                  ],
+                  "pattern": "^-?(?:0|[1-9]\\d*)$"
+                },
+                "nombre": {
+                  "type": "string"
+                },
+                "variante": {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
+                },
+                "cantidad": {
+                  "type": [
+                    "integer",
+                    "string"
+                  ],
+                  "pattern": "^-?(?:0|[1-9]\\d*)$"
+                },
+                "precioUnitario": {
+                  "type": [
+                    "integer",
+                    "string"
+                  ],
+                  "pattern": "^-?(?:0|[1-9]\\d*)$"
+                },
+                "subtotal": {
+                  "type": [
+                    "integer",
+                    "string"
+                  ],
+                  "pattern": "^-?(?:0|[1-9]\\d*)$"
+                }
+              },
+              "required": [
+                "tipo",
+                "itemId",
+                "nombre",
+                "variante",
+                "cantidad",
+                "precioUnitario",
+                "subtotal"
+              ]
+            }
+          },
+          "despacho": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "idSeguimiento": {
+                    "type": [
+                      "integer",
+                      "string"
+                    ],
+                    "pattern": "^-?(?:0|[1-9]\\d*)$"
+                  },
+                  "estado": {
+                    "type": "string"
+                  },
+                  "estadoMostrado": {
+                    "type": "string"
+                  },
+                  "empresaTransporte": {
+                    "type": "string"
+                  },
+                  "direccion": {
+                    "type": "string"
+                  },
+                  "fechaSalida": {
+                    "type": [
+                      "null",
+                      "string"
+                    ],
+                    "format": "date-time"
+                  },
+                  "fechaLlegada": {
+                    "type": [
+                      "null",
+                      "string"
+                    ],
+                    "format": "date-time"
+                  },
+                  "peso": {
+                    "type": [
+                      "null",
+                      "number",
+                      "string"
+                    ],
+                    "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$"
+                  },
+                  "costoEnvio": {
+                    "type": [
+                      "null",
+                      "integer",
+                      "string"
+                    ],
+                    "pattern": "^-?(?:0|[1-9]\\d*)$"
+                  }
+                },
+                "required": [
+                  "idSeguimiento",
+                  "estado",
+                  "estadoMostrado",
+                  "empresaTransporte",
+                  "direccion",
+                  "fechaSalida",
+                  "fechaLlegada",
+                  "peso",
+                  "costoEnvio"
+                ]
+              }
+            ]
+          }
+        },
+        "required": [
+          "idVenta",
+          "fecha",
+          "clienteId",
+          "emprendedorId",
+          "estadoPago",
+          "estadoPedido",
+          "totalSinIva",
+          "iva",
+          "descuento",
+          "totalConIva",
+          "costoEnvio",
+          "totalAPagar",
+          "descripcion",
+          "pago",
+          "lineas",
+          "despacho"
+        ]
+      }
+order: 1000

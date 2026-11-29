@@ -1,0 +1,11 @@
+$kind: http-request
+name: /api/Ubicaciones/regiones
+description: ""
+url: "{{baseUrl}}/api/Ubicaciones/regiones"
+method: GET
+body:
+  type: text
+  content: ""
+settings: {}
+examples: ./.resources/-api-Ubicaciones-regiones.resources/examples
+order: 1000

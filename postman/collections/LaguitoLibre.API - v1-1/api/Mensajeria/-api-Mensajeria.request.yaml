@@ -1,0 +1,11 @@
+$kind: http-request
+name: /api/Mensajeria
+description: ""
+url: "{{baseUrl}}/api/Mensajeria"
+method: GET
+body:
+  type: text
+  content: ""
+settings: {}
+examples: ./.resources/-api-Mensajeria.resources/examples
+order: 1000

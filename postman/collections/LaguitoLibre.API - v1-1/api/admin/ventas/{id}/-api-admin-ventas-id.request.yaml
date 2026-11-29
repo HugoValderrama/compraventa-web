@@ -1,0 +1,31 @@
+$kind: http-request
+name: /api/admin/ventas/:id
+description: ""
+url: "{{baseUrl}}/api/admin/ventas/:id"
+method: GET
+headers:
+  Accept: text/plain
+pathVariables:
+  - key: id
+    value: "-68434137"
+    disabled: false
+    description: ""
+    $type: |-
+      {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "integer",
+            "pattern": "^-?(?:0|[1-9]\\d*)$"
+          }
+        },
+        "required": [
+          "value"
+        ]
+      }
+body:
+  type: text
+  content: ""
+settings: {}
+examples: ./.resources/-api-admin-ventas-id.resources/examples
+order: 1000
