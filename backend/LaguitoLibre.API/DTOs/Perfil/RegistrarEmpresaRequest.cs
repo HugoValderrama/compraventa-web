@@ -7,4 +7,5 @@ public class RegistrarEmpresaRequest
     public string Giro { get; set; } = "";
     public string? PaginaWeb { get; set; }
     public string? DireccionLocal { get; set; }
+    public int? DireccionLocalId { get; set; }
 }

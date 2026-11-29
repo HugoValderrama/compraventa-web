@@ -7,10 +7,6 @@ namespace LaguitoLibre.API.Data;
 
 public partial class AppDbContext : DbContext
 {
-    public AppDbContext()
-    {
-    }
-
     public AppDbContext(DbContextOptions<AppDbContext> options)
         : base(options)
     {
@@ -23,6 +19,8 @@ public partial class AppDbContext : DbContext
     public virtual DbSet<Averigua> Averigua { get; set; }
 
     public virtual DbSet<Calificacion> Calificacion { get; set; }
+
+    public virtual DbSet<Calificaemprendedor> Calificaemprendedor { get; set; }
 
     public virtual DbSet<Carrito> Carrito { get; set; }
 
@@ -44,6 +42,10 @@ public partial class AppDbContext : DbContext
 
     public virtual DbSet<Correo> Correo { get; set; }
 
+    public virtual DbSet<Correoempresa> Correoempresa { get; set; }
+
+    public virtual DbSet<Cotiza> Cotiza { get; set; }
+
     public virtual DbSet<Cotizacion> Cotizacion { get; set; }
 
     public virtual DbSet<Descuenta> Descuenta { get; set; }
@@ -64,8 +66,6 @@ public partial class AppDbContext : DbContext
 
     public virtual DbSet<Evalua> Evalua { get; set; }
 
-    public virtual DbSet<Interactua> Interactua { get; set; }
-
     public virtual DbSet<Inventario> Inventario { get; set; }
 
     public virtual DbSet<Mensaje> Mensaje { get; set; }
@@ -75,6 +75,8 @@ public partial class AppDbContext : DbContext
     public virtual DbSet<Oferta> Oferta { get; set; }
 
     public virtual DbSet<Pregunta> Pregunta { get; set; }
+
+    public virtual DbSet<Presupuesta> Presupuesta { get; set; }
 
     public virtual DbSet<Produce> Produce { get; set; }
 
@@ -86,7 +88,7 @@ public partial class AppDbContext : DbContext
 
     public virtual DbSet<Region> Region { get; set; }
 
-    public virtual DbSet<Responde> Responde { get; set; }
+    public virtual DbSet<Requiere> Requiere { get; set; }
 
     public virtual DbSet<Respuesta> Respuesta { get; set; }
 
@@ -94,7 +96,11 @@ public partial class AppDbContext : DbContext
 
     public virtual DbSet<Telefono> Telefono { get; set; }
 
+    public virtual DbSet<Telefonoempresa> Telefonoempresa { get; set; }
+
     public virtual DbSet<Usuario> Usuario { get; set; }
+
+    public virtual DbSet<Varianteproducto> Varianteproducto { get; set; }
 
     public virtual DbSet<Venta> Venta { get; set; }
 
@@ -121,22 +127,20 @@ public partial class AppDbContext : DbContext
 
             entity.ToTable("adquiere");
 
-            entity.HasIndex(e => e.ClienteId, "idx_adquiere_cliente");
-
             entity.HasIndex(e => e.ServicioId, "idx_adquiere_servicio");
 
             entity.Property(e => e.VentaId).HasColumnName("venta_id");
             entity.Property(e => e.ServicioId).HasColumnName("servicio_id");
-            entity.Property(e => e.ClienteId)
-                .HasMaxLength(10)
-                .HasColumnName("cliente_id");
-            entity.Property(e => e.Fecha)
-                .HasColumnType("timestamp without time zone")
-                .HasColumnName("fecha");
+            entity.Property(e => e.Cantidad)
+                .HasDefaultValue(1)
+                .HasColumnName("cantidad");
+            entity.Property(e => e.DireccionId).HasColumnName("direccion_id");
+            entity.Property(e => e.Preciounitario).HasColumnName("preciounitario");
 
-            entity.HasOne(d => d.Cliente).WithMany(p => p.Adquiere)
-                .HasForeignKey(d => d.ClienteId)
-                .HasConstraintName("adquiere_cliente_id_fkey");
+            entity.HasOne(d => d.Direccion).WithMany(p => p.Adquiere)
+                .HasForeignKey(d => d.DireccionId)
+                .OnDelete(DeleteBehavior.SetNull)
+                .HasConstraintName("adquiere_direccion_id_fkey");
 
             entity.HasOne(d => d.Servicio).WithMany(p => p.Adquiere)
                 .HasForeignKey(d => d.ServicioId)
@@ -149,20 +153,22 @@ public partial class AppDbContext : DbContext
 
         modelBuilder.Entity<Averigua>(entity =>
         {
-            entity.HasKey(e => new { e.UsuarioId, e.PreguntaId, e.ServicioId }).HasName("averigua_pkey");
+            entity.HasKey(e => e.PreguntaId).HasName("averigua_pkey");
 
             entity.ToTable("averigua");
 
             entity.HasIndex(e => e.ServicioId, "idx_averigua_servicio");
 
+            entity.Property(e => e.PreguntaId)
+                .ValueGeneratedNever()
+                .HasColumnName("pregunta_id");
+            entity.Property(e => e.ServicioId).HasColumnName("servicio_id");
             entity.Property(e => e.UsuarioId)
                 .HasMaxLength(10)
                 .HasColumnName("usuario_id");
-            entity.Property(e => e.PreguntaId).HasColumnName("pregunta_id");
-            entity.Property(e => e.ServicioId).HasColumnName("servicio_id");
 
-            entity.HasOne(d => d.Pregunta).WithMany(p => p.Averigua)
-                .HasForeignKey(d => d.PreguntaId)
+            entity.HasOne(d => d.Pregunta).WithOne(p => p.Averigua)
+                .HasForeignKey<Averigua>(d => d.PreguntaId)
                 .HasConstraintName("averigua_pregunta_id_fkey");
 
             entity.HasOne(d => d.Servicio).WithMany(p => p.Averigua)
@@ -184,7 +190,33 @@ public partial class AppDbContext : DbContext
             entity.Property(e => e.Comentario)
                 .HasMaxLength(300)
                 .HasColumnName("comentario");
+            entity.Property(e => e.Fecha)
+                .HasDefaultValueSql("CURRENT_TIMESTAMP")
+                .HasColumnType("timestamp without time zone")
+                .HasColumnName("fecha");
             entity.Property(e => e.Puntuacion).HasColumnName("puntuacion");
+        });
+
+        modelBuilder.Entity<Calificaemprendedor>(entity =>
+        {
+            entity.HasKey(e => e.CalificacionId).HasName("calificaemprendedor_pkey");
+
+            entity.ToTable("calificaemprendedor");
+
+            entity.HasIndex(e => e.VentaId, "calificaemprendedor_venta_id_key").IsUnique();
+
+            entity.Property(e => e.CalificacionId)
+                .ValueGeneratedNever()
+                .HasColumnName("calificacion_id");
+            entity.Property(e => e.VentaId).HasColumnName("venta_id");
+
+            entity.HasOne(d => d.Calificacion).WithOne(p => p.Calificaemprendedor)
+                .HasForeignKey<Calificaemprendedor>(d => d.CalificacionId)
+                .HasConstraintName("calificaemprendedor_calificacion_id_fkey");
+
+            entity.HasOne(d => d.Venta).WithOne(p => p.Calificaemprendedor)
+                .HasForeignKey<Calificaemprendedor>(d => d.VentaId)
+                .HasConstraintName("calificaemprendedor_venta_id_fkey");
         });
 
         modelBuilder.Entity<Carrito>(entity =>
@@ -193,8 +225,6 @@ public partial class AppDbContext : DbContext
 
             entity.ToTable("carrito");
 
-            entity.HasIndex(e => new { e.ClienteId, e.ProductoId, e.InventarioId }, "carrito_cliente_id_producto_id_inventario_id_key").IsUnique();
-
             entity.Property(e => e.Iditem).HasColumnName("iditem");
             entity.Property(e => e.Cantidad).HasColumnName("cantidad");
             entity.Property(e => e.ClienteId)
@@ -202,14 +232,24 @@ public partial class AppDbContext : DbContext
                 .HasColumnName("cliente_id");
             entity.Property(e => e.InventarioId).HasColumnName("inventario_id");
             entity.Property(e => e.ProductoId).HasColumnName("producto_id");
+            entity.Property(e => e.VarianteId).HasColumnName("variante_id");
 
             entity.HasOne(d => d.Cliente).WithMany(p => p.Carrito)
                 .HasForeignKey(d => d.ClienteId)
                 .HasConstraintName("carrito_cliente_id_fkey");
 
-            entity.HasOne(d => d.Contiene).WithMany(p => p.Carrito)
-                .HasForeignKey(d => new { d.InventarioId, d.ProductoId })
-                .HasConstraintName("carrito_inventario_id_producto_id_fkey");
+            entity.HasOne(d => d.Inventario).WithMany(p => p.Carrito)
+                .HasForeignKey(d => d.InventarioId)
+                .HasConstraintName("carrito_inventario_id_fkey");
+
+            entity.HasOne(d => d.Producto).WithMany(p => p.Carrito)
+                .HasForeignKey(d => d.ProductoId)
+                .HasConstraintName("carrito_producto_id_fkey");
+
+            entity.HasOne(d => d.Variante).WithMany(p => p.Carrito)
+                .HasForeignKey(d => d.VarianteId)
+                .OnDelete(DeleteBehavior.Cascade)
+                .HasConstraintName("carrito_variante_id_fkey");
         });
 
         modelBuilder.Entity<Categoria>(entity =>
@@ -221,7 +261,7 @@ public partial class AppDbContext : DbContext
             entity.Property(e => e.Idcategoria).HasColumnName("idcategoria");
             entity.Property(e => e.CategoriapadreId).HasColumnName("categoriapadre_id");
             entity.Property(e => e.Nombre)
-                .HasMaxLength(50)
+                .HasMaxLength(60)
                 .HasColumnName("nombre");
 
             entity.HasOne(d => d.Categoriapadre).WithMany(p => p.InverseCategoriapadre)
@@ -241,6 +281,7 @@ public partial class AppDbContext : DbContext
                 .HasColumnName("usuario_id");
             entity.Property(e => e.Descuento)
                 .HasPrecision(3, 2)
+                .HasDefaultValue(0m)
                 .HasColumnName("descuento");
             entity.Property(e => e.Fechadescuento).HasColumnName("fechadescuento");
 
@@ -305,34 +346,30 @@ public partial class AppDbContext : DbContext
 
         modelBuilder.Entity<Compra>(entity =>
         {
-            entity.HasKey(e => new { e.VentaId, e.ProductoId }).HasName("compra_pkey");
+            entity.HasKey(e => e.Idcompra).HasName("compra_pkey");
 
             entity.ToTable("compra");
 
-            entity.HasIndex(e => e.ClienteId, "idx_compra_cliente");
-
             entity.HasIndex(e => e.ProductoId, "idx_compra_producto");
 
-            entity.Property(e => e.VentaId).HasColumnName("venta_id");
-            entity.Property(e => e.ProductoId).HasColumnName("producto_id");
+            entity.Property(e => e.Idcompra).HasColumnName("idcompra");
             entity.Property(e => e.Cantidad).HasColumnName("cantidad");
-            entity.Property(e => e.ClienteId)
-                .HasMaxLength(10)
-                .HasColumnName("cliente_id");
-            entity.Property(e => e.Fecha)
-                .HasColumnType("timestamp without time zone")
-                .HasColumnName("fecha");
             entity.Property(e => e.Nota)
                 .HasMaxLength(150)
                 .HasColumnName("nota");
-
-            entity.HasOne(d => d.Cliente).WithMany(p => p.Compra)
-                .HasForeignKey(d => d.ClienteId)
-                .HasConstraintName("compra_cliente_id_fkey");
+            entity.Property(e => e.Preciounitario).HasColumnName("preciounitario");
+            entity.Property(e => e.ProductoId).HasColumnName("producto_id");
+            entity.Property(e => e.VarianteId).HasColumnName("variante_id");
+            entity.Property(e => e.VentaId).HasColumnName("venta_id");
 
             entity.HasOne(d => d.Producto).WithMany(p => p.Compra)
                 .HasForeignKey(d => d.ProductoId)
                 .HasConstraintName("compra_producto_id_fkey");
+
+            entity.HasOne(d => d.Variante).WithMany(p => p.Compra)
+                .HasForeignKey(d => d.VarianteId)
+                .OnDelete(DeleteBehavior.SetNull)
+                .HasConstraintName("compra_variante_id_fkey");
 
             entity.HasOne(d => d.Venta).WithMany(p => p.Compra)
                 .HasForeignKey(d => d.VentaId)
@@ -362,20 +399,22 @@ public partial class AppDbContext : DbContext
 
         modelBuilder.Entity<Consulta>(entity =>
         {
-            entity.HasKey(e => new { e.UsuarioId, e.ProductoId, e.PreguntaId }).HasName("consulta_pkey");
+            entity.HasKey(e => e.PreguntaId).HasName("consulta_pkey");
 
             entity.ToTable("consulta");
 
             entity.HasIndex(e => e.ProductoId, "idx_consulta_producto");
 
+            entity.Property(e => e.PreguntaId)
+                .ValueGeneratedNever()
+                .HasColumnName("pregunta_id");
+            entity.Property(e => e.ProductoId).HasColumnName("producto_id");
             entity.Property(e => e.UsuarioId)
                 .HasMaxLength(10)
                 .HasColumnName("usuario_id");
-            entity.Property(e => e.ProductoId).HasColumnName("producto_id");
-            entity.Property(e => e.PreguntaId).HasColumnName("pregunta_id");
 
-            entity.HasOne(d => d.Pregunta).WithMany(p => p.Consulta)
-                .HasForeignKey(d => d.PreguntaId)
+            entity.HasOne(d => d.Pregunta).WithOne(p => p.Consulta)
+                .HasForeignKey<Consulta>(d => d.PreguntaId)
                 .HasConstraintName("consulta_pregunta_id_fkey");
 
             entity.HasOne(d => d.Producto).WithMany(p => p.Consulta)
@@ -389,22 +428,26 @@ public partial class AppDbContext : DbContext
 
         modelBuilder.Entity<Contesta>(entity =>
         {
-            entity.HasKey(e => new { e.UsuarioId, e.RespuestaId }).HasName("contesta_pkey");
+            entity.HasKey(e => e.RespuestaId).HasName("contesta_pkey");
 
             entity.ToTable("contesta");
 
+            entity.HasIndex(e => e.PreguntaId, "contesta_pregunta_id_key").IsUnique();
+
+            entity.Property(e => e.RespuestaId)
+                .ValueGeneratedNever()
+                .HasColumnName("respuesta_id");
+            entity.Property(e => e.PreguntaId).HasColumnName("pregunta_id");
             entity.Property(e => e.UsuarioId)
                 .HasMaxLength(10)
                 .HasColumnName("usuario_id");
-            entity.Property(e => e.RespuestaId).HasColumnName("respuesta_id");
-            entity.Property(e => e.PreguntaId).HasColumnName("pregunta_id");
 
-            entity.HasOne(d => d.Pregunta).WithMany(p => p.Contesta)
-                .HasForeignKey(d => d.PreguntaId)
+            entity.HasOne(d => d.Pregunta).WithOne(p => p.Contesta)
+                .HasForeignKey<Contesta>(d => d.PreguntaId)
                 .HasConstraintName("contesta_pregunta_id_fkey");
 
-            entity.HasOne(d => d.Respuesta).WithMany(p => p.Contesta)
-                .HasForeignKey(d => d.RespuestaId)
+            entity.HasOne(d => d.Respuesta).WithOne(p => p.Contesta)
+                .HasForeignKey<Contesta>(d => d.RespuestaId)
                 .HasConstraintName("contesta_respuesta_id_fkey");
 
             entity.HasOne(d => d.Usuario).WithMany(p => p.Contesta)
@@ -414,13 +457,15 @@ public partial class AppDbContext : DbContext
 
         modelBuilder.Entity<Contiene>(entity =>
         {
-            entity.HasKey(e => new { e.InventarioId, e.ProductoId }).HasName("contiene_pkey");
+            entity.HasKey(e => e.Idcontiene).HasName("contiene_pkey");
 
             entity.ToTable("contiene");
 
+            entity.Property(e => e.Idcontiene).HasColumnName("idcontiene");
             entity.Property(e => e.InventarioId).HasColumnName("inventario_id");
             entity.Property(e => e.ProductoId).HasColumnName("producto_id");
             entity.Property(e => e.Stock).HasColumnName("stock");
+            entity.Property(e => e.VarianteId).HasColumnName("variante_id");
 
             entity.HasOne(d => d.Inventario).WithMany(p => p.Contiene)
                 .HasForeignKey(d => d.InventarioId)
@@ -429,6 +474,11 @@ public partial class AppDbContext : DbContext
             entity.HasOne(d => d.Producto).WithMany(p => p.Contiene)
                 .HasForeignKey(d => d.ProductoId)
                 .HasConstraintName("contiene_producto_id_fkey");
+
+            entity.HasOne(d => d.Variante).WithMany(p => p.Contiene)
+                .HasForeignKey(d => d.VarianteId)
+                .OnDelete(DeleteBehavior.Cascade)
+                .HasConstraintName("contiene_variante_id_fkey");
         });
 
         modelBuilder.Entity<Correo>(entity =>
@@ -451,6 +501,46 @@ public partial class AppDbContext : DbContext
                 .HasConstraintName("correo_usuario_id_fkey");
         });
 
+        modelBuilder.Entity<Correoempresa>(entity =>
+        {
+            entity.HasKey(e => e.Correo).HasName("correoempresa_pkey");
+
+            entity.ToTable("correoempresa");
+
+            entity.Property(e => e.Correo)
+                .HasMaxLength(50)
+                .HasColumnName("correo");
+            entity.Property(e => e.EmpresaId)
+                .HasMaxLength(10)
+                .HasColumnName("empresa_id");
+
+            entity.HasOne(d => d.Empresa).WithMany(p => p.Correoempresa)
+                .HasForeignKey(d => d.EmpresaId)
+                .HasConstraintName("correoempresa_empresa_id_fkey");
+        });
+
+        modelBuilder.Entity<Cotiza>(entity =>
+        {
+            entity.HasKey(e => new { e.CotizacionId, e.ProductoId }).HasName("cotiza_pkey");
+
+            entity.ToTable("cotiza");
+
+            entity.Property(e => e.CotizacionId).HasColumnName("cotizacion_id");
+            entity.Property(e => e.ProductoId).HasColumnName("producto_id");
+            entity.Property(e => e.Cantidad)
+                .HasDefaultValue(1)
+                .HasColumnName("cantidad");
+            entity.Property(e => e.Preciounitario).HasColumnName("preciounitario");
+
+            entity.HasOne(d => d.Cotizacion).WithMany(p => p.Cotiza)
+                .HasForeignKey(d => d.CotizacionId)
+                .HasConstraintName("cotiza_cotizacion_id_fkey");
+
+            entity.HasOne(d => d.Producto).WithMany(p => p.Cotiza)
+                .HasForeignKey(d => d.ProductoId)
+                .HasConstraintName("cotiza_producto_id_fkey");
+        });
+
         modelBuilder.Entity<Cotizacion>(entity =>
         {
             entity.HasKey(e => e.Idcotizacion).HasName("cotizacion_pkey");
@@ -465,10 +555,16 @@ public partial class AppDbContext : DbContext
             entity.Property(e => e.ClienteId)
                 .HasMaxLength(10)
                 .HasColumnName("cliente_id");
+            entity.Property(e => e.EmprendedorId)
+                .HasMaxLength(10)
+                .HasColumnName("emprendedor_id");
             entity.Property(e => e.Estado)
                 .HasMaxLength(25)
+                .HasDefaultValueSql("'Solicitada'::character varying")
                 .HasColumnName("estado");
-            entity.Property(e => e.Fecha).HasColumnName("fecha");
+            entity.Property(e => e.Fecha)
+                .HasDefaultValueSql("CURRENT_DATE")
+                .HasColumnName("fecha");
             entity.Property(e => e.FechaUltimoAjuste).HasColumnName("fecha_ultimo_ajuste");
             entity.Property(e => e.Precio).HasColumnName("precio");
             entity.Property(e => e.Validez).HasColumnName("validez");
@@ -478,44 +574,14 @@ public partial class AppDbContext : DbContext
                 .HasForeignKey(d => d.ClienteId)
                 .HasConstraintName("cotizacion_cliente_id_fkey");
 
+            entity.HasOne(d => d.Emprendedor).WithMany(p => p.Cotizacion)
+                .HasForeignKey(d => d.EmprendedorId)
+                .HasConstraintName("cotizacion_emprendedor_id_fkey");
+
             entity.HasOne(d => d.Venta).WithMany(p => p.Cotizacion)
                 .HasForeignKey(d => d.VentaId)
-                .OnDelete(DeleteBehavior.Cascade)
+                .OnDelete(DeleteBehavior.SetNull)
                 .HasConstraintName("cotizacion_venta_id_fkey");
-
-            entity.HasMany(d => d.Producto).WithMany(p => p.Cotizacion)
-                .UsingEntity<Dictionary<string, object>>(
-                    "Cotiza",
-                    r => r.HasOne<Producto>().WithMany()
-                        .HasForeignKey("ProductoId")
-                        .HasConstraintName("cotiza_producto_id_fkey"),
-                    l => l.HasOne<Cotizacion>().WithMany()
-                        .HasForeignKey("CotizacionId")
-                        .HasConstraintName("cotiza_cotizacion_id_fkey"),
-                    j =>
-                    {
-                        j.HasKey("CotizacionId", "ProductoId").HasName("cotiza_pkey");
-                        j.ToTable("cotiza");
-                        j.IndexerProperty<int>("CotizacionId").HasColumnName("cotizacion_id");
-                        j.IndexerProperty<int>("ProductoId").HasColumnName("producto_id");
-                    });
-
-            entity.HasMany(d => d.Servicio).WithMany(p => p.Cotizacion)
-                .UsingEntity<Dictionary<string, object>>(
-                    "Presupuesta",
-                    r => r.HasOne<Servicio>().WithMany()
-                        .HasForeignKey("ServicioId")
-                        .HasConstraintName("presupuesta_servicio_id_fkey"),
-                    l => l.HasOne<Cotizacion>().WithMany()
-                        .HasForeignKey("CotizacionId")
-                        .HasConstraintName("presupuesta_cotizacion_id_fkey"),
-                    j =>
-                    {
-                        j.HasKey("CotizacionId", "ServicioId").HasName("presupuesta_pkey");
-                        j.ToTable("presupuesta");
-                        j.IndexerProperty<int>("CotizacionId").HasColumnName("cotizacion_id");
-                        j.IndexerProperty<int>("ServicioId").HasColumnName("servicio_id");
-                    });
         });
 
         modelBuilder.Entity<Descuenta>(entity =>
@@ -546,6 +612,12 @@ public partial class AppDbContext : DbContext
             entity.HasIndex(e => e.Estadoenvio, "idx_despacho_estado");
 
             entity.Property(e => e.Idseguimiento).HasColumnName("idseguimiento");
+            entity.Property(e => e.Alto)
+                .HasPrecision(8, 2)
+                .HasColumnName("alto");
+            entity.Property(e => e.Ancho)
+                .HasPrecision(8, 2)
+                .HasColumnName("ancho");
             entity.Property(e => e.Costoenvioproyectado).HasColumnName("costoenvioproyectado");
             entity.Property(e => e.DireccionId).HasColumnName("direccion_id");
             entity.Property(e => e.EmpresatransporteId)
@@ -553,6 +625,7 @@ public partial class AppDbContext : DbContext
                 .HasColumnName("empresatransporte_id");
             entity.Property(e => e.Estadoenvio)
                 .HasMaxLength(20)
+                .HasDefaultValueSql("'En Preparación'::character varying")
                 .HasColumnName("estadoenvio");
             entity.Property(e => e.Fechallegada)
                 .HasColumnType("timestamp without time zone")
@@ -560,13 +633,21 @@ public partial class AppDbContext : DbContext
             entity.Property(e => e.Fechasalida)
                 .HasColumnType("timestamp without time zone")
                 .HasColumnName("fechasalida");
+            entity.Property(e => e.Fondo)
+                .HasPrecision(8, 2)
+                .HasColumnName("fondo");
+            entity.Property(e => e.Peso)
+                .HasPrecision(8, 2)
+                .HasColumnName("peso");
 
             entity.HasOne(d => d.Direccion).WithMany(p => p.Despacho)
                 .HasForeignKey(d => d.DireccionId)
+                .OnDelete(DeleteBehavior.Restrict)
                 .HasConstraintName("despacho_direccion_id_fkey");
 
             entity.HasOne(d => d.Empresatransporte).WithMany(p => p.Despacho)
                 .HasForeignKey(d => d.EmpresatransporteId)
+                .OnDelete(DeleteBehavior.Restrict)
                 .HasConstraintName("despacho_empresatransporte_id_fkey");
         });
 
@@ -577,10 +658,16 @@ public partial class AppDbContext : DbContext
             entity.ToTable("devolucion");
 
             entity.Property(e => e.Iddevolucion).HasColumnName("iddevolucion");
-            entity.Property(e => e.Estado).HasColumnName("estado");
+            entity.Property(e => e.Cantidad)
+                .HasDefaultValue(1)
+                .HasColumnName("cantidad");
+            entity.Property(e => e.Estado)
+                .HasMaxLength(20)
+                .HasDefaultValueSql("'Pendiente'::character varying")
+                .HasColumnName("estado");
             entity.Property(e => e.Montoreembolso).HasColumnName("montoreembolso");
             entity.Property(e => e.Motivo)
-                .HasMaxLength(100)
+                .HasMaxLength(150)
                 .HasColumnName("motivo");
         });
 
@@ -592,15 +679,10 @@ public partial class AppDbContext : DbContext
 
             entity.Property(e => e.ProductoId).HasColumnName("producto_id");
             entity.Property(e => e.DevolucionId).HasColumnName("devolucion_id");
-            entity.Property(e => e.ClienteId)
-                .HasMaxLength(10)
-                .HasColumnName("cliente_id");
-            entity.Property(e => e.Fecha).HasColumnName("fecha");
+            entity.Property(e => e.Fecha)
+                .HasDefaultValueSql("CURRENT_DATE")
+                .HasColumnName("fecha");
             entity.Property(e => e.VentaId).HasColumnName("venta_id");
-
-            entity.HasOne(d => d.Cliente).WithMany(p => p.Devuelve)
-                .HasForeignKey(d => d.ClienteId)
-                .HasConstraintName("devuelve_cliente_id_fkey");
 
             entity.HasOne(d => d.Devolucion).WithMany(p => p.Devuelve)
                 .HasForeignKey(d => d.DevolucionId)
@@ -623,13 +705,16 @@ public partial class AppDbContext : DbContext
 
             entity.Property(e => e.Iddireccion).HasColumnName("iddireccion");
             entity.Property(e => e.Calle)
-                .HasMaxLength(30)
+                .HasMaxLength(60)
                 .HasColumnName("calle");
             entity.Property(e => e.Codigopostal).HasColumnName("codigopostal");
             entity.Property(e => e.Departamento)
-                .HasMaxLength(5)
+                .HasMaxLength(15)
                 .HasColumnName("departamento");
             entity.Property(e => e.Numero).HasColumnName("numero");
+            entity.Property(e => e.Pasajesector)
+                .HasMaxLength(60)
+                .HasColumnName("pasajesector");
 
             entity.HasOne(d => d.CodigopostalNavigation).WithMany(p => p.Direccion)
                 .HasForeignKey(d => d.Codigopostal)
@@ -648,13 +733,10 @@ public partial class AppDbContext : DbContext
             entity.Property(e => e.EmpresaId)
                 .HasMaxLength(10)
                 .HasColumnName("empresa_id");
-            entity.Property(e => e.Paginaweb)
-                .HasMaxLength(100)
-                .HasColumnName("paginaweb");
 
             entity.HasOne(d => d.Empresa).WithMany(p => p.Emprendedor)
                 .HasForeignKey(d => d.EmpresaId)
-                .OnDelete(DeleteBehavior.Cascade)
+                .OnDelete(DeleteBehavior.SetNull)
                 .HasConstraintName("emprendedor_empresa_id_fkey");
 
             entity.HasOne(d => d.Usuario).WithOne(p => p.Emprendedor)
@@ -671,9 +753,7 @@ public partial class AppDbContext : DbContext
             entity.Property(e => e.Rut)
                 .HasMaxLength(10)
                 .HasColumnName("rut");
-            entity.Property(e => e.Direccionlocal)
-                .HasMaxLength(100)
-                .HasColumnName("direccionlocal");
+            entity.Property(e => e.DireccionlocalId).HasColumnName("direccionlocal_id");
             entity.Property(e => e.Giro)
                 .HasMaxLength(50)
                 .HasColumnName("giro");
@@ -683,6 +763,11 @@ public partial class AppDbContext : DbContext
             entity.Property(e => e.Razonsocial)
                 .HasMaxLength(50)
                 .HasColumnName("razonsocial");
+
+            entity.HasOne(d => d.Direccionlocal).WithMany(p => p.Empresa)
+                .HasForeignKey(d => d.DireccionlocalId)
+                .OnDelete(DeleteBehavior.SetNull)
+                .HasConstraintName("empresa_direccionlocal_id_fkey");
         });
 
         modelBuilder.Entity<Empresatransporte>(entity =>
@@ -723,61 +808,27 @@ public partial class AppDbContext : DbContext
 
         modelBuilder.Entity<Evalua>(entity =>
         {
-            entity.HasKey(e => new { e.UsuarioId, e.CalificacionId, e.VentaId, e.ServicioId }).HasName("evalua_pkey");
+            entity.HasKey(e => e.CalificacionId).HasName("evalua_pkey");
 
             entity.ToTable("evalua");
 
+            entity.HasIndex(e => new { e.VentaId, e.ServicioId }, "evalua_venta_id_servicio_id_key").IsUnique();
+
             entity.HasIndex(e => e.ServicioId, "idx_evalua_servicio");
 
-            entity.Property(e => e.UsuarioId)
-                .HasMaxLength(10)
-                .HasColumnName("usuario_id");
-            entity.Property(e => e.CalificacionId).HasColumnName("calificacion_id");
-            entity.Property(e => e.VentaId).HasColumnName("venta_id");
+            entity.Property(e => e.CalificacionId)
+                .ValueGeneratedNever()
+                .HasColumnName("calificacion_id");
             entity.Property(e => e.ServicioId).HasColumnName("servicio_id");
+            entity.Property(e => e.VentaId).HasColumnName("venta_id");
 
-            entity.HasOne(d => d.Calificacion).WithMany(p => p.Evalua)
-                .HasForeignKey(d => d.CalificacionId)
+            entity.HasOne(d => d.Calificacion).WithOne(p => p.Evalua)
+                .HasForeignKey<Evalua>(d => d.CalificacionId)
                 .HasConstraintName("evalua_calificacion_id_fkey");
 
-            entity.HasOne(d => d.Servicio).WithMany(p => p.Evalua)
-                .HasForeignKey(d => d.ServicioId)
-                .HasConstraintName("evalua_servicio_id_fkey");
-
-            entity.HasOne(d => d.Usuario).WithMany(p => p.Evalua)
-                .HasForeignKey(d => d.UsuarioId)
-                .HasConstraintName("evalua_usuario_id_fkey");
-
-            entity.HasOne(d => d.Venta).WithMany(p => p.Evalua)
-                .HasForeignKey(d => d.VentaId)
-                .HasConstraintName("evalua_venta_id_fkey");
-        });
-
-        modelBuilder.Entity<Interactua>(entity =>
-        {
-            entity.HasKey(e => new { e.UsuarioId, e.MensajeId, e.VentaId }).HasName("interactua_pkey");
-
-            entity.ToTable("interactua");
-
-            entity.HasIndex(e => e.VentaId, "idx_interactua_venta");
-
-            entity.Property(e => e.UsuarioId)
-                .HasMaxLength(10)
-                .HasColumnName("usuario_id");
-            entity.Property(e => e.MensajeId).HasColumnName("mensaje_id");
-            entity.Property(e => e.VentaId).HasColumnName("venta_id");
-
-            entity.HasOne(d => d.Mensaje).WithMany(p => p.Interactua)
-                .HasForeignKey(d => d.MensajeId)
-                .HasConstraintName("interactua_mensaje_id_fkey");
-
-            entity.HasOne(d => d.Usuario).WithMany(p => p.Interactua)
-                .HasForeignKey(d => d.UsuarioId)
-                .HasConstraintName("interactua_usuario_id_fkey");
-
-            entity.HasOne(d => d.Venta).WithMany(p => p.Interactua)
-                .HasForeignKey(d => d.VentaId)
-                .HasConstraintName("interactua_venta_id_fkey");
+            entity.HasOne(d => d.Adquiere).WithOne(p => p.Evalua)
+                .HasForeignKey<Evalua>(d => new { d.VentaId, d.ServicioId })
+                .HasConstraintName("evalua_venta_id_servicio_id_fkey");
         });
 
         modelBuilder.Entity<Inventario>(entity =>
@@ -788,7 +839,7 @@ public partial class AppDbContext : DbContext
 
             entity.Property(e => e.Idinventario).HasColumnName("idinventario");
             entity.Property(e => e.Nombre)
-                .HasMaxLength(30)
+                .HasMaxLength(40)
                 .HasColumnName("nombre");
         });
 
@@ -802,10 +853,31 @@ public partial class AppDbContext : DbContext
             entity.Property(e => e.Contenido)
                 .HasMaxLength(500)
                 .HasColumnName("contenido");
+            entity.Property(e => e.EmisorId)
+                .HasMaxLength(10)
+                .HasColumnName("emisor_id");
             entity.Property(e => e.Fechaenvio)
+                .HasDefaultValueSql("CURRENT_TIMESTAMP")
                 .HasColumnType("timestamp without time zone")
                 .HasColumnName("fechaenvio");
             entity.Property(e => e.Leido).HasColumnName("leido");
+            entity.Property(e => e.ReceptorId)
+                .HasMaxLength(10)
+                .HasColumnName("receptor_id");
+            entity.Property(e => e.VentaId).HasColumnName("venta_id");
+
+            entity.HasOne(d => d.Emisor).WithMany(p => p.MensajeEmisor)
+                .HasForeignKey(d => d.EmisorId)
+                .HasConstraintName("mensaje_emisor_id_fkey");
+
+            entity.HasOne(d => d.Receptor).WithMany(p => p.MensajeReceptor)
+                .HasForeignKey(d => d.ReceptorId)
+                .HasConstraintName("mensaje_receptor_id_fkey");
+
+            entity.HasOne(d => d.Venta).WithMany(p => p.Mensaje)
+                .HasForeignKey(d => d.VentaId)
+                .OnDelete(DeleteBehavior.SetNull)
+                .HasConstraintName("mensaje_venta_id_fkey");
         });
 
         modelBuilder.Entity<Metodopago>(entity =>
@@ -815,11 +887,14 @@ public partial class AppDbContext : DbContext
             entity.ToTable("metodopago");
 
             entity.Property(e => e.Idmetodopago).HasColumnName("idmetodopago");
+            entity.Property(e => e.Codigotransferencia)
+                .HasMaxLength(50)
+                .HasColumnName("codigotransferencia");
             entity.Property(e => e.Nombre)
-                .HasMaxLength(20)
+                .HasMaxLength(30)
                 .HasColumnName("nombre");
             entity.Property(e => e.Tipo)
-                .HasMaxLength(10)
+                .HasMaxLength(20)
                 .HasColumnName("tipo");
             entity.Property(e => e.Ultimosdigitos).HasColumnName("ultimosdigitos");
         });
@@ -846,6 +921,7 @@ public partial class AppDbContext : DbContext
             entity.Property(e => e.Idpregunta).HasColumnName("idpregunta");
             entity.Property(e => e.Estado).HasColumnName("estado");
             entity.Property(e => e.Fecha)
+                .HasDefaultValueSql("CURRENT_TIMESTAMP")
                 .HasColumnType("timestamp without time zone")
                 .HasColumnName("fecha");
             entity.Property(e => e.Pregunta1)
@@ -853,28 +929,47 @@ public partial class AppDbContext : DbContext
                 .HasColumnName("pregunta");
         });
 
+        modelBuilder.Entity<Presupuesta>(entity =>
+        {
+            entity.HasKey(e => new { e.CotizacionId, e.ServicioId }).HasName("presupuesta_pkey");
+
+            entity.ToTable("presupuesta");
+
+            entity.Property(e => e.CotizacionId).HasColumnName("cotizacion_id");
+            entity.Property(e => e.ServicioId).HasColumnName("servicio_id");
+            entity.Property(e => e.Cantidad)
+                .HasDefaultValue(1)
+                .HasColumnName("cantidad");
+            entity.Property(e => e.Preciounitario).HasColumnName("preciounitario");
+
+            entity.HasOne(d => d.Cotizacion).WithMany(p => p.Presupuesta)
+                .HasForeignKey(d => d.CotizacionId)
+                .HasConstraintName("presupuesta_cotizacion_id_fkey");
+
+            entity.HasOne(d => d.Servicio).WithMany(p => p.Presupuesta)
+                .HasForeignKey(d => d.ServicioId)
+                .HasConstraintName("presupuesta_servicio_id_fkey");
+        });
+
         modelBuilder.Entity<Produce>(entity =>
         {
-            entity.HasKey(e => new { e.ClienteId, e.VentaId, e.ProductoId, e.CalificacionId }).HasName("produce_pkey");
+            entity.HasKey(e => e.CalificacionId).HasName("produce_pkey");
 
             entity.ToTable("produce");
 
             entity.HasIndex(e => e.ProductoId, "idx_produce_producto");
 
-            entity.Property(e => e.ClienteId)
-                .HasMaxLength(10)
-                .HasColumnName("cliente_id");
-            entity.Property(e => e.VentaId).HasColumnName("venta_id");
+            entity.HasIndex(e => new { e.VentaId, e.ProductoId }, "produce_venta_id_producto_id_key").IsUnique();
+
+            entity.Property(e => e.CalificacionId)
+                .ValueGeneratedNever()
+                .HasColumnName("calificacion_id");
             entity.Property(e => e.ProductoId).HasColumnName("producto_id");
-            entity.Property(e => e.CalificacionId).HasColumnName("calificacion_id");
+            entity.Property(e => e.VentaId).HasColumnName("venta_id");
 
-            entity.HasOne(d => d.Calificacion).WithMany(p => p.Produce)
-                .HasForeignKey(d => d.CalificacionId)
+            entity.HasOne(d => d.Calificacion).WithOne(p => p.Produce)
+                .HasForeignKey<Produce>(d => d.CalificacionId)
                 .HasConstraintName("produce_calificacion_id_fkey");
-
-            entity.HasOne(d => d.Cliente).WithMany(p => p.Produce)
-                .HasForeignKey(d => d.ClienteId)
-                .HasConstraintName("produce_cliente_id_fkey");
 
             entity.HasOne(d => d.Producto).WithMany(p => p.Produce)
                 .HasForeignKey(d => d.ProductoId)
@@ -902,20 +997,24 @@ public partial class AppDbContext : DbContext
                 .HasDefaultValue(true)
                 .HasColumnName("activo");
             entity.Property(e => e.Caracteristicas)
+                .HasDefaultValueSql("'{}'::jsonb")
                 .HasColumnType("jsonb")
                 .HasColumnName("caracteristicas");
             entity.Property(e => e.Descripcion)
                 .HasMaxLength(500)
                 .HasColumnName("descripcion");
+            entity.Property(e => e.Edadminima).HasColumnName("edadminima");
             entity.Property(e => e.EmprendedorId)
                 .HasMaxLength(10)
                 .HasColumnName("emprendedor_id");
             entity.Property(e => e.Fechafin).HasColumnName("fechafin");
-            entity.Property(e => e.Fechainicio).HasColumnName("fechainicio");
+            entity.Property(e => e.Fechainicio)
+                .HasDefaultValueSql("CURRENT_DATE")
+                .HasColumnName("fechainicio");
             entity.Property(e => e.Nombre)
-                .HasMaxLength(50)
+                .HasMaxLength(60)
                 .HasColumnName("nombre");
-            entity.Property(e => e.Restriccionedad).HasColumnName("restriccionedad");
+            entity.Property(e => e.Precio).HasColumnName("precio");
 
             entity.HasOne(d => d.Emprendedor).WithMany(p => p.Producto)
                 .HasForeignKey(d => d.EmprendedorId)
@@ -937,6 +1036,40 @@ public partial class AppDbContext : DbContext
                         j.HasIndex(new[] { "CategoriaId" }, "idx_pertenece_categoria");
                         j.IndexerProperty<int>("ProductoId").HasColumnName("producto_id");
                         j.IndexerProperty<int>("CategoriaId").HasColumnName("categoria_id");
+                    });
+
+            entity.HasMany(d => d.ProductoNavigation).WithMany(p => p.Relacionado)
+                .UsingEntity<Dictionary<string, object>>(
+                    "Productorelacionado",
+                    r => r.HasOne<Producto>().WithMany()
+                        .HasForeignKey("ProductoId")
+                        .HasConstraintName("productorelacionado_producto_id_fkey"),
+                    l => l.HasOne<Producto>().WithMany()
+                        .HasForeignKey("RelacionadoId")
+                        .HasConstraintName("productorelacionado_relacionado_id_fkey"),
+                    j =>
+                    {
+                        j.HasKey("ProductoId", "RelacionadoId").HasName("productorelacionado_pkey");
+                        j.ToTable("productorelacionado");
+                        j.IndexerProperty<int>("ProductoId").HasColumnName("producto_id");
+                        j.IndexerProperty<int>("RelacionadoId").HasColumnName("relacionado_id");
+                    });
+
+            entity.HasMany(d => d.Relacionado).WithMany(p => p.ProductoNavigation)
+                .UsingEntity<Dictionary<string, object>>(
+                    "Productorelacionado",
+                    r => r.HasOne<Producto>().WithMany()
+                        .HasForeignKey("RelacionadoId")
+                        .HasConstraintName("productorelacionado_relacionado_id_fkey"),
+                    l => l.HasOne<Producto>().WithMany()
+                        .HasForeignKey("ProductoId")
+                        .HasConstraintName("productorelacionado_producto_id_fkey"),
+                    j =>
+                    {
+                        j.HasKey("ProductoId", "RelacionadoId").HasName("productorelacionado_pkey");
+                        j.ToTable("productorelacionado");
+                        j.IndexerProperty<int>("ProductoId").HasColumnName("producto_id");
+                        j.IndexerProperty<int>("RelacionadoId").HasColumnName("relacionado_id");
                     });
         });
 
@@ -998,29 +1131,26 @@ public partial class AppDbContext : DbContext
             entity.Property(e => e.Superficie).HasColumnName("superficie");
         });
 
-        modelBuilder.Entity<Responde>(entity =>
+        modelBuilder.Entity<Requiere>(entity =>
         {
-            entity.HasKey(e => new { e.UsuarioId, e.RespuestaId }).HasName("responde_pkey");
+            entity.HasKey(e => e.VentaId).HasName("requiere_pkey");
 
-            entity.ToTable("responde");
+            entity.ToTable("requiere");
 
-            entity.Property(e => e.UsuarioId)
-                .HasMaxLength(10)
-                .HasColumnName("usuario_id");
-            entity.Property(e => e.RespuestaId).HasColumnName("respuesta_id");
-            entity.Property(e => e.PreguntaId).HasColumnName("pregunta_id");
+            entity.HasIndex(e => e.DespachoId, "requiere_despacho_id_key").IsUnique();
 
-            entity.HasOne(d => d.Pregunta).WithMany(p => p.Responde)
-                .HasForeignKey(d => d.PreguntaId)
-                .HasConstraintName("responde_pregunta_id_fkey");
+            entity.Property(e => e.VentaId)
+                .ValueGeneratedNever()
+                .HasColumnName("venta_id");
+            entity.Property(e => e.DespachoId).HasColumnName("despacho_id");
 
-            entity.HasOne(d => d.Respuesta).WithMany(p => p.Responde)
-                .HasForeignKey(d => d.RespuestaId)
-                .HasConstraintName("responde_respuesta_id_fkey");
+            entity.HasOne(d => d.Despacho).WithOne(p => p.Requiere)
+                .HasForeignKey<Requiere>(d => d.DespachoId)
+                .HasConstraintName("requiere_despacho_id_fkey");
 
-            entity.HasOne(d => d.Usuario).WithMany(p => p.Responde)
-                .HasForeignKey(d => d.UsuarioId)
-                .HasConstraintName("responde_usuario_id_fkey");
+            entity.HasOne(d => d.Venta).WithOne(p => p.Requiere)
+                .HasForeignKey<Requiere>(d => d.VentaId)
+                .HasConstraintName("requiere_venta_id_fkey");
         });
 
         modelBuilder.Entity<Respuesta>(entity =>
@@ -1030,8 +1160,11 @@ public partial class AppDbContext : DbContext
             entity.ToTable("respuesta");
 
             entity.Property(e => e.Idrespuesta).HasColumnName("idrespuesta");
-            entity.Property(e => e.Estado).HasColumnName("estado");
+            entity.Property(e => e.Estado)
+                .HasDefaultValue(true)
+                .HasColumnName("estado");
             entity.Property(e => e.Fecha)
+                .HasDefaultValueSql("CURRENT_TIMESTAMP")
                 .HasColumnType("timestamp without time zone")
                 .HasColumnName("fecha");
             entity.Property(e => e.Respuesta1)
@@ -1056,20 +1189,24 @@ public partial class AppDbContext : DbContext
                 .HasDefaultValue(true)
                 .HasColumnName("activo");
             entity.Property(e => e.Caracteristicas)
+                .HasDefaultValueSql("'{}'::jsonb")
                 .HasColumnType("jsonb")
                 .HasColumnName("caracteristicas");
             entity.Property(e => e.Descripcion)
                 .HasMaxLength(500)
                 .HasColumnName("descripcion");
+            entity.Property(e => e.Edadminima).HasColumnName("edadminima");
             entity.Property(e => e.EmprendedorId)
                 .HasMaxLength(10)
                 .HasColumnName("emprendedor_id");
             entity.Property(e => e.Fechafin).HasColumnName("fechafin");
-            entity.Property(e => e.Fechainicio).HasColumnName("fechainicio");
+            entity.Property(e => e.Fechainicio)
+                .HasDefaultValueSql("CURRENT_DATE")
+                .HasColumnName("fechainicio");
             entity.Property(e => e.Nombre)
-                .HasMaxLength(50)
+                .HasMaxLength(60)
                 .HasColumnName("nombre");
-            entity.Property(e => e.Restriccionedad).HasColumnName("restriccionedad");
+            entity.Property(e => e.Precio).HasColumnName("precio");
 
             entity.HasOne(d => d.Emprendedor).WithMany(p => p.Servicio)
                 .HasForeignKey(d => d.EmprendedorId)
@@ -1092,6 +1229,23 @@ public partial class AppDbContext : DbContext
                         j.IndexerProperty<int>("ServicioId").HasColumnName("servicio_id");
                         j.IndexerProperty<int>("CategoriaId").HasColumnName("categoria_id");
                     });
+
+            entity.HasMany(d => d.Comuna).WithMany(p => p.Servicio)
+                .UsingEntity<Dictionary<string, object>>(
+                    "Atiende",
+                    r => r.HasOne<Comuna>().WithMany()
+                        .HasForeignKey("ComunaId")
+                        .HasConstraintName("atiende_comuna_id_fkey"),
+                    l => l.HasOne<Servicio>().WithMany()
+                        .HasForeignKey("ServicioId")
+                        .HasConstraintName("atiende_servicio_id_fkey"),
+                    j =>
+                    {
+                        j.HasKey("ServicioId", "ComunaId").HasName("atiende_pkey");
+                        j.ToTable("atiende");
+                        j.IndexerProperty<int>("ServicioId").HasColumnName("servicio_id");
+                        j.IndexerProperty<int>("ComunaId").HasColumnName("comuna_id");
+                    });
         });
 
         modelBuilder.Entity<Telefono>(entity =>
@@ -1110,6 +1264,24 @@ public partial class AppDbContext : DbContext
             entity.HasOne(d => d.Usuario).WithMany(p => p.Telefono)
                 .HasForeignKey(d => d.UsuarioId)
                 .HasConstraintName("telefono_usuario_id_fkey");
+        });
+
+        modelBuilder.Entity<Telefonoempresa>(entity =>
+        {
+            entity.HasKey(e => e.Telefono).HasName("telefonoempresa_pkey");
+
+            entity.ToTable("telefonoempresa");
+
+            entity.Property(e => e.Telefono)
+                .ValueGeneratedNever()
+                .HasColumnName("telefono");
+            entity.Property(e => e.EmpresaId)
+                .HasMaxLength(10)
+                .HasColumnName("empresa_id");
+
+            entity.HasOne(d => d.Empresa).WithMany(p => p.Telefonoempresa)
+                .HasForeignKey(d => d.EmpresaId)
+                .HasConstraintName("telefonoempresa_empresa_id_fkey");
         });
 
         modelBuilder.Entity<Usuario>(entity =>
@@ -1163,6 +1335,37 @@ public partial class AppDbContext : DbContext
                     });
         });
 
+        modelBuilder.Entity<Varianteproducto>(entity =>
+        {
+            entity.HasKey(e => e.Idvariante).HasName("varianteproducto_pkey");
+
+            entity.ToTable("varianteproducto");
+
+            entity.HasIndex(e => e.ProductoId, "idx_variante_producto");
+
+            entity.HasIndex(e => e.Sku, "varianteproducto_sku_key").IsUnique();
+
+            entity.Property(e => e.Idvariante).HasColumnName("idvariante");
+            entity.Property(e => e.Color)
+                .HasMaxLength(30)
+                .HasColumnName("color");
+            entity.Property(e => e.Material)
+                .HasMaxLength(40)
+                .HasColumnName("material");
+            entity.Property(e => e.Preciovariante).HasColumnName("preciovariante");
+            entity.Property(e => e.ProductoId).HasColumnName("producto_id");
+            entity.Property(e => e.Sku)
+                .HasMaxLength(30)
+                .HasColumnName("sku");
+            entity.Property(e => e.Talla)
+                .HasMaxLength(20)
+                .HasColumnName("talla");
+
+            entity.HasOne(d => d.Producto).WithMany(p => p.Varianteproducto)
+                .HasForeignKey(d => d.ProductoId)
+                .HasConstraintName("varianteproducto_producto_id_fkey");
+        });
+
         modelBuilder.Entity<Venta>(entity =>
         {
             entity.HasKey(e => e.Idventa).HasName("venta_pkey");
@@ -1172,11 +1375,22 @@ public partial class AppDbContext : DbContext
             entity.HasIndex(e => e.MetodopagoId, "idx_venta_metodopago");
 
             entity.Property(e => e.Idventa).HasColumnName("idventa");
+            entity.Property(e => e.ClienteId)
+                .HasMaxLength(10)
+                .HasColumnName("cliente_id");
+            entity.Property(e => e.Descripcion)
+                .HasMaxLength(200)
+                .HasColumnName("descripcion");
             entity.Property(e => e.Descuento).HasColumnName("descuento");
+            entity.Property(e => e.EmprendedorId)
+                .HasMaxLength(10)
+                .HasColumnName("emprendedor_id");
             entity.Property(e => e.Estadopago)
                 .HasMaxLength(20)
+                .HasDefaultValueSql("'Pendiente'::character varying")
                 .HasColumnName("estadopago");
             entity.Property(e => e.Fechaventa)
+                .HasDefaultValueSql("CURRENT_TIMESTAMP")
                 .HasColumnType("timestamp without time zone")
                 .HasColumnName("fechaventa");
             entity.Property(e => e.Iva).HasColumnName("iva");
@@ -1184,26 +1398,20 @@ public partial class AppDbContext : DbContext
             entity.Property(e => e.Totalconiva).HasColumnName("totalconiva");
             entity.Property(e => e.Totalsiniva).HasColumnName("totalsiniva");
 
+            entity.HasOne(d => d.Cliente).WithMany(p => p.Venta)
+                .HasForeignKey(d => d.ClienteId)
+                .OnDelete(DeleteBehavior.Restrict)
+                .HasConstraintName("venta_cliente_id_fkey");
+
+            entity.HasOne(d => d.Emprendedor).WithMany(p => p.Venta)
+                .HasForeignKey(d => d.EmprendedorId)
+                .OnDelete(DeleteBehavior.Restrict)
+                .HasConstraintName("venta_emprendedor_id_fkey");
+
             entity.HasOne(d => d.Metodopago).WithMany(p => p.Venta)
                 .HasForeignKey(d => d.MetodopagoId)
+                .OnDelete(DeleteBehavior.Restrict)
                 .HasConstraintName("venta_metodopago_id_fkey");
-
-            entity.HasMany(d => d.Despacho).WithMany(p => p.Venta)
-                .UsingEntity<Dictionary<string, object>>(
-                    "Requiere",
-                    r => r.HasOne<Despacho>().WithMany()
-                        .HasForeignKey("DespachoId")
-                        .HasConstraintName("requiere_despacho_id_fkey"),
-                    l => l.HasOne<Venta>().WithMany()
-                        .HasForeignKey("VentaId")
-                        .HasConstraintName("requiere_venta_id_fkey"),
-                    j =>
-                    {
-                        j.HasKey("VentaId", "DespachoId").HasName("requiere_pkey");
-                        j.ToTable("requiere");
-                        j.IndexerProperty<int>("VentaId").HasColumnName("venta_id");
-                        j.IndexerProperty<int>("DespachoId").HasColumnName("despacho_id");
-                    });
         });
 
         OnModelCreatingPartial(modelBuilder);

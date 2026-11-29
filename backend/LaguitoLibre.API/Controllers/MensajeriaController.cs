@@ -14,233 +14,136 @@ public class MensajeriaController : ControllerBase
 {
     private readonly AppDbContext _context;
 
-    public MensajeriaController(AppDbContext context)
-    {
-        _context = context;
-    }
+    public MensajeriaController(AppDbContext context) => _context = context;
 
     public record EnviarMensajeDto(string Texto);
 
-    private string? ObtenerRunUsuario()
-    {
-        return User.FindFirstValue(ClaimTypes.NameIdentifier)
-            ?? User.FindFirstValue("sub")
-            ?? User.FindFirstValue("run")
-            ?? User.FindFirstValue("Run");
-    }
+    private string? ObtenerRunUsuario() => User.FindFirstValue(ClaimTypes.NameIdentifier)
+        ?? User.FindFirstValue("sub") ?? User.FindFirstValue("run") ?? User.FindFirstValue("Run");
 
-    private static string FormatearNombreUsuario(Usuario? u, string fallback)
+    private static string FormatearNombreUsuario(Usuario? usuario, string fallback)
     {
-        if (u == null) return fallback;
-        var nombre = $"{u.Nombre1} {u.Apellido1}".Trim();
+        if (usuario == null) return fallback;
+        var nombre = $"{usuario.Nombre1} {usuario.Apellido1}".Trim();
         return string.IsNullOrEmpty(nombre) ? fallback : nombre;
     }
 
-    // GET: api/mensajeria
+    private static string FormatearFecha(DateTime fecha) =>
+        DateTime.SpecifyKind(fecha, DateTimeKind.Local).ToUniversalTime().ToString("O");
+
     [HttpGet]
-    public async Task<IActionResult> GetConversaciones()
+    public async Task<IActionResult> GetConversaciones(CancellationToken cancellationToken)
     {
         var run = ObtenerRunUsuario();
         if (string.IsNullOrEmpty(run))
             return Unauthorized(new { mensaje = "No se pudo identificar el RUN del usuario en el token." });
 
-        // Ventas donde el usuario participa como cliente (Compra o Adquiere), como emprendedor (Producto o Servicio) o ya tiene mensajes en Interactua
-        var ventas = await _context.Venta
-            .Include(v => v.Compra)
-                .ThenInclude(c => c.Cliente)
-                    .ThenInclude(cl => cl.Usuario)
-            .Include(v => v.Compra)
-                .ThenInclude(c => c.Producto)
-                    .ThenInclude(p => p.Emprendedor)
-                        .ThenInclude(e => e.Usuario)
-            .Include(v => v.Compra)
-                .ThenInclude(c => c.Producto)
-                    .ThenInclude(p => p.Emprendedor)
-                        .ThenInclude(e => e.Empresa)
-            .Include(v => v.Adquiere)
-                .ThenInclude(a => a.Cliente)
-                    .ThenInclude(cl => cl.Usuario)
-            .Include(v => v.Adquiere)
-                .ThenInclude(a => a.Servicio)
-                    .ThenInclude(s => s.Emprendedor)
-                        .ThenInclude(e => e.Usuario)
-            .Include(v => v.Adquiere)
-                .ThenInclude(a => a.Servicio)
-                    .ThenInclude(s => s.Emprendedor)
-                        .ThenInclude(e => e.Empresa)
-            .Include(v => v.Interactua)
-                .ThenInclude(i => i.Mensaje)
-            .Include(v => v.Interactua)
-                .ThenInclude(i => i.Usuario)
-            .Where(v =>
-                v.Compra.Any(c => c.ClienteId == run || c.Producto.EmprendedorId == run) ||
-                v.Adquiere.Any(a => a.ClienteId == run || a.Servicio.EmprendedorId == run) ||
-                v.Interactua.Any(i => i.UsuarioId == run))
-            .ToListAsync();
+        // Venta identifica a los participantes; Mensaje contiene emisor, receptor y venta.
+        var ventas = await _context.Venta.AsNoTracking()
+            .Where(v => v.ClienteId == run || v.EmprendedorId == run)
+            .Include(v => v.Cliente).ThenInclude(c => c.Usuario)
+            .Include(v => v.Emprendedor).ThenInclude(e => e.Usuario)
+            .Include(v => v.Emprendedor).ThenInclude(e => e.Empresa)
+            .Include(v => v.Mensaje.Where(m => m.EmisorId == run || m.ReceptorId == run))
+            .OrderByDescending(v => v.Fechaventa).ThenByDescending(v => v.Idventa)
+            .ToListAsync(cancellationToken);
 
         var resultado = new List<object>();
-
-        foreach (var v in ventas)
+        foreach (var venta in ventas)
         {
-            var compra = v.Compra.FirstOrDefault();
-            var adquiere = v.Adquiere.FirstOrDefault();
+            var soyCliente = venta.ClienteId == run;
+            var contactoRun = soyCliente ? venta.EmprendedorId : venta.ClienteId;
+            var contactoRol = soyCliente ? "emprendedor" : "cliente";
+            var contactoNombre = soyCliente
+                ? venta.Emprendedor.Empresa?.Razonsocial
+                    ?? FormatearNombreUsuario(venta.Emprendedor.Usuario, $"Emprendedor (Pedido #{venta.Idventa})")
+                : FormatearNombreUsuario(venta.Cliente.Usuario, $"Cliente (Pedido #{venta.Idventa})");
 
-            string? clienteRun = compra?.ClienteId ?? adquiere?.ClienteId;
-            Usuario? clienteUsuario = compra?.Cliente?.Usuario ?? adquiere?.Cliente?.Usuario;
-
-            Emprendedor? emprendedor = compra?.Producto?.Emprendedor ?? adquiere?.Servicio?.Emprendedor;
-            string? emprendedorRun = emprendedor?.UsuarioId;
-
-            bool soyCliente = clienteRun == run;
-            bool soyEmprendedor = emprendedorRun == run;
-
-            string contactoNombre;
-            string contactoRol;
-
-            if (soyCliente)
-            {
-                contactoRol = "emprendedor";
-                contactoNombre = emprendedor?.Empresa?.Razonsocial
-                    ?? FormatearNombreUsuario(emprendedor?.Usuario, $"Emprendedor (Pedido #{v.Idventa})");
-            }
-            else if (soyEmprendedor)
-            {
-                contactoRol = "cliente";
-                contactoNombre = FormatearNombreUsuario(clienteUsuario, $"Cliente (Pedido #{v.Idventa})");
-            }
-            else
-            {
-                var otro = v.Interactua.FirstOrDefault(i => i.UsuarioId != run)?.Usuario;
-                contactoRol = "cliente";
-                contactoNombre = FormatearNombreUsuario(otro, $"Pedido #{v.Idventa}");
-            }
-
-            var mensajesOrdenados = v.Interactua
-                .OrderBy(i => i.Mensaje.Fechaenvio)
-                .ThenBy(i => i.MensajeId)
-                .Select(i => new
+            var mensajes = venta.Mensaje
+                .Where(m => (m.EmisorId == run && m.ReceptorId == contactoRun)
+                    || (m.EmisorId == contactoRun && m.ReceptorId == run))
+                .OrderBy(m => m.Fechaenvio).ThenBy(m => m.Idmensaje)
+                .Select(m => new
                 {
-                    id = $"msg-{i.MensajeId}",
-                    mensajeId = i.MensajeId,
-                    autor = i.UsuarioId == run ? "yo" : "contacto",
-                    texto = i.Mensaje.Contenido,
-                    fecha = DateTime.SpecifyKind(i.Mensaje.Fechaenvio, DateTimeKind.Local).ToUniversalTime().ToString("O"),
-                    leido = i.Mensaje.Leido
-                })
-                .ToList();
+                    id = $"msg-{m.Idmensaje}", mensajeId = m.Idmensaje,
+                    autor = m.EmisorId == run ? "yo" : "contacto",
+                    texto = m.Contenido, fecha = FormatearFecha(m.Fechaenvio), leido = m.Leido,
+                }).ToList();
 
-            var ultimoLeidoContacto = mensajesOrdenados
-                .LastOrDefault(m => m.autor == "contacto" && m.leido);
-
-            var ultimoMensaje = mensajesOrdenados.LastOrDefault();
-            string? leidoHasta = ultimoMensaje?.autor == "yo"
-                ? ultimoMensaje.id
-                : ultimoLeidoContacto?.id;
-
+            var ultimoLeidoContacto = mensajes.LastOrDefault(m => m.autor == "contacto" && m.leido);
+            var ultimoMensaje = mensajes.LastOrDefault();
+            var leidoHasta = ultimoMensaje?.autor == "yo" ? ultimoMensaje.id : ultimoLeidoContacto?.id;
             resultado.Add(new
             {
-                id = $"venta-{v.Idventa}",
-                ventaId = v.Idventa,
-                contacto = new
-                {
-                    nombre = $"{contactoNombre} · Pedido #{v.Idventa}",
-                    rol = contactoRol
-                },
-                leidoHasta,
-                mensajes = mensajesOrdenados
+                id = $"venta-{venta.Idventa}", ventaId = venta.Idventa,
+                contacto = new { nombre = $"{contactoNombre} · Pedido #{venta.Idventa}", rol = contactoRol },
+                leidoHasta, mensajes,
             });
         }
-
         return Ok(resultado);
     }
 
-    // POST: api/mensajeria/ventas/{ventaId}/mensajes
     [HttpPost("ventas/{ventaId:int}/mensajes")]
-    public async Task<IActionResult> EnviarMensaje(int ventaId, [FromBody] EnviarMensajeDto dto)
+    public async Task<IActionResult> EnviarMensaje(
+        int ventaId, [FromBody] EnviarMensajeDto dto, CancellationToken cancellationToken)
     {
         var run = ObtenerRunUsuario();
         if (string.IsNullOrEmpty(run))
             return Unauthorized(new { mensaje = "Token inválido." });
-
         var texto = dto?.Texto?.Trim() ?? "";
         if (string.IsNullOrEmpty(texto))
             return BadRequest(new { mensaje = "Escribe un mensaje antes de enviarlo." });
-
         if (texto.Length > 500)
             return BadRequest(new { mensaje = "El mensaje puede tener hasta 500 caracteres." });
 
-        var venta = await _context.Venta
-            .Include(v => v.Compra).ThenInclude(c => c.Producto)
-            .Include(v => v.Adquiere).ThenInclude(a => a.Servicio)
-            .Include(v => v.Interactua)
-            .FirstOrDefaultAsync(v => v.Idventa == ventaId);
-
+        var venta = await _context.Venta.AsNoTracking()
+            .FirstOrDefaultAsync(v => v.Idventa == ventaId, cancellationToken);
         if (venta == null)
             return NotFound(new { mensaje = "La venta indicada no existe." });
-
-        bool participa =
-            venta.Compra.Any(c => c.ClienteId == run || c.Producto.EmprendedorId == run) ||
-            venta.Adquiere.Any(a => a.ClienteId == run || a.Servicio.EmprendedorId == run) ||
-            venta.Interactua.Any(i => i.UsuarioId == run);
-
-        if (!participa)
+        if (venta.ClienteId != run && venta.EmprendedorId != run)
             return Forbid();
 
-        var ahoraLocal = DateTime.Now;
+        var receptorRun = venta.ClienteId == run ? venta.EmprendedorId : venta.ClienteId;
+        if (receptorRun == run)
+            return BadRequest(new { mensaje = "No puedes enviarte mensajes a ti mismo." });
+
         var nuevoMensaje = new Mensaje
         {
             Contenido = texto,
-            Fechaenvio = DateTime.SpecifyKind(ahoraLocal, DateTimeKind.Unspecified),
-            Leido = false
+            Fechaenvio = DateTime.SpecifyKind(DateTime.Now, DateTimeKind.Unspecified),
+            Leido = false,
+            EmisorId = run,
+            ReceptorId = receptorRun,
+            VentaId = venta.Idventa,
         };
-
         _context.Mensaje.Add(nuevoMensaje);
-        await _context.SaveChangesAsync();
-
-        var interaccion = new Interactua
-        {
-            UsuarioId = run,
-            MensajeId = nuevoMensaje.Idmensaje,
-            VentaId = ventaId
-        };
-
-        _context.Interactua.Add(interaccion);
-        await _context.SaveChangesAsync();
-
+        await _context.SaveChangesAsync(cancellationToken);
         return Ok(new
         {
-            id = $"msg-{nuevoMensaje.Idmensaje}",
-            mensajeId = nuevoMensaje.Idmensaje,
-            autor = "yo",
-            texto = nuevoMensaje.Contenido,
-            fecha = DateTime.SpecifyKind(nuevoMensaje.Fechaenvio, DateTimeKind.Local).ToUniversalTime().ToString("O"),
-            leido = nuevoMensaje.Leido
+            id = $"msg-{nuevoMensaje.Idmensaje}", mensajeId = nuevoMensaje.Idmensaje,
+            autor = "yo", texto = nuevoMensaje.Contenido,
+            fecha = FormatearFecha(nuevoMensaje.Fechaenvio), leido = nuevoMensaje.Leido,
         });
     }
 
-    // PUT: api/mensajeria/ventas/{ventaId}/leer
     [HttpPut("ventas/{ventaId:int}/leer")]
-    public async Task<IActionResult> MarcarLeida(int ventaId)
+    public async Task<IActionResult> MarcarLeida(int ventaId, CancellationToken cancellationToken)
     {
         var run = ObtenerRunUsuario();
         if (string.IsNullOrEmpty(run))
             return Unauthorized(new { mensaje = "Token inválido." });
+        var venta = await _context.Venta.AsNoTracking()
+            .FirstOrDefaultAsync(v => v.Idventa == ventaId, cancellationToken);
+        if (venta == null)
+            return NotFound(new { mensaje = "La venta indicada no existe." });
+        if (venta.ClienteId != run && venta.EmprendedorId != run)
+            return Forbid();
 
-        var mensajesNoLeidos = await _context.Interactua
-            .Include(i => i.Mensaje)
-            .Where(i => i.VentaId == ventaId && i.UsuarioId != run && !i.Mensaje.Leido)
-            .Select(i => i.Mensaje)
-            .ToListAsync();
-
-        if (mensajesNoLeidos.Count > 0)
-        {
-            foreach (var msg in mensajesNoLeidos)
-            {
-                msg.Leido = true;
-            }
-            await _context.SaveChangesAsync();
-        }
-
-        return Ok(new { actualizados = mensajesNoLeidos.Count });
+        var contactoRun = venta.ClienteId == run ? venta.EmprendedorId : venta.ClienteId;
+        var actualizados = await _context.Mensaje
+            .Where(m => m.VentaId == ventaId && m.ReceptorId == run
+                && m.EmisorId == contactoRun && !m.Leido)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(m => m.Leido, true), cancellationToken);
+        return Ok(new { actualizados });
     }
 }

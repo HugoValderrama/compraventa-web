@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using LaguitoLibre.API.Data;
+using LaguitoLibre.API.Models;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -37,6 +38,7 @@ public class UsersController : ControllerBase
             .Include(u => u.Cliente)
             .Include(u => u.Emprendedor)
                 .ThenInclude(e => e!.Empresa)
+                    .ThenInclude(e => e!.Direccionlocal)
             .FirstOrDefaultAsync(u => u.Run == run);
 
         if (usuario == null)
@@ -67,9 +69,10 @@ public class UsersController : ControllerBase
                 id = usuario.Emprendedor.EmpresaId,
                 razonSocial = usuario.Emprendedor.Empresa?.Razonsocial ?? "", // Ajusta si el campo se llama distinto en Empresa.cs
                 rut = usuario.Emprendedor.EmpresaId ?? "",
-                giro = "",
-                paginaWeb = usuario.Emprendedor.Paginaweb ?? "",
-                direccionLocal = ""
+                giro = usuario.Emprendedor.Empresa?.Giro ?? "",
+                paginaWeb = usuario.Emprendedor.Empresa?.Paginaweb ?? "",
+                direccionLocalId = usuario.Emprendedor.Empresa?.DireccionlocalId,
+                direccionLocal = FormatearDireccion(usuario.Emprendedor.Empresa?.Direccionlocal)
             };
         }
 
@@ -88,4 +91,16 @@ public class UsersController : ControllerBase
             empresa
         });
     }
+
+    private static string FormatearDireccion(Direccion? direccion)
+    {
+        if (direccion == null) return "";
+        var texto = $"{direccion.Calle} {direccion.Numero}";
+        if (!string.IsNullOrWhiteSpace(direccion.Departamento))
+            texto += $", Depto {direccion.Departamento}";
+        if (!string.IsNullOrWhiteSpace(direccion.Pasajesector))
+            texto += $", Sector {direccion.Pasajesector}";
+        return texto;
+    }
+
 }

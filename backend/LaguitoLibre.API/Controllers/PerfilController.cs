@@ -402,6 +402,7 @@ public async Task<IActionResult> ObtenerEmpresa()
     var emprendedor = await _context.Emprendedor
         .AsNoTracking()
         .Include(e => e.Empresa)
+            .ThenInclude(e => e!.Direccionlocal)
         .FirstOrDefaultAsync(e => e.UsuarioId == run);
 
     if (emprendedor == null)
@@ -419,14 +420,7 @@ public async Task<IActionResult> ObtenerEmpresa()
 
     var empresa = emprendedor.Empresa;
 
-    return Success(new
-    {
-        rut = empresa.Rut,
-        razonSocial = empresa.Razonsocial,
-        giro = empresa.Giro,
-        paginaWeb = empresa.Paginaweb,
-        direccionLocal = empresa.Direccionlocal
-    }, "Empresa obtenida correctamente.");
+    return Success(DatosEmpresa(empresa), "Empresa obtenida correctamente.");
 }
 [Authorize(Roles = "Emprendedor")]
 [HttpPost("empresa")]
@@ -475,6 +469,11 @@ public async Task<IActionResult> RegistrarEmpresa(
         );
     }
 
+    var direccion = await ResolverDireccionLocalAsync(
+        run, request.DireccionLocalId, request.DireccionLocal);
+    if (direccion.Error != null)
+        return BadReq(direccion.Error);
+
     // Crear la empresa
     var empresa = new Empresa
     {
@@ -486,9 +485,7 @@ public async Task<IActionResult> RegistrarEmpresa(
             ? null
             : request.PaginaWeb.Trim(),
 
-        Direccionlocal = string.IsNullOrWhiteSpace(request.DireccionLocal)
-            ? null
-            : request.DireccionLocal.Trim()
+        Direccionlocal = direccion.Direccion
     };
 
     // Registrar y asociar la empresa
@@ -513,14 +510,7 @@ public async Task<IActionResult> RegistrarEmpresa(
         );
     }
 
-    return CreatedOk(new
-    {
-        rut = empresa.Rut,
-        razonSocial = empresa.Razonsocial,
-        giro = empresa.Giro,
-        paginaWeb = empresa.Paginaweb,
-        direccionLocal = empresa.Direccionlocal
-    }, "Empresa registrada correctamente.");
+    return CreatedOk(DatosEmpresa(empresa), "Empresa registrada correctamente.");
 }
 [Authorize(Roles = "Emprendedor")]
 [HttpPut("empresa")]
@@ -543,6 +533,7 @@ public async Task<IActionResult> ActualizarEmpresa(
     // Buscar al emprendedor y su empresa
     var emprendedor = await _context.Emprendedor
         .Include(e => e.Empresa)
+            .ThenInclude(e => e!.Direccionlocal)
         .FirstOrDefaultAsync(e => e.UsuarioId == run);
 
     if (emprendedor == null)
@@ -579,6 +570,11 @@ public async Task<IActionResult> ActualizarEmpresa(
         );
     }
 
+    var direccion = await ResolverDireccionLocalAsync(
+        run, request.DireccionLocalId, request.DireccionLocal, empresa.DireccionlocalId);
+    if (direccion.Error != null)
+        return BadReq(direccion.Error);
+
     // Actualizar los datos
     empresa.Razonsocial = request.RazonSocial.Trim();
     empresa.Giro = request.Giro.Trim();
@@ -587,9 +583,8 @@ public async Task<IActionResult> ActualizarEmpresa(
         ? null
         : request.PaginaWeb.Trim();
 
-    empresa.Direccionlocal = string.IsNullOrWhiteSpace(request.DireccionLocal)
-        ? null
-        : request.DireccionLocal.Trim();
+    empresa.Direccionlocal = direccion.Direccion;
+    empresa.DireccionlocalId = direccion.Direccion?.Iddireccion;
 
     try
     {
@@ -603,13 +598,57 @@ public async Task<IActionResult> ActualizarEmpresa(
         );
     }
 
-    return Success(new
+    return Success(DatosEmpresa(empresa), "Empresa actualizada correctamente.");
+}
+
+    private static string? FormatearDireccionLocal(Direccion? direccion)
+    {
+        if (direccion == null) return null;
+        var texto = $"{direccion.Calle} {direccion.Numero}";
+        if (!string.IsNullOrWhiteSpace(direccion.Departamento))
+            texto += $", Depto {direccion.Departamento}";
+        if (!string.IsNullOrWhiteSpace(direccion.Pasajesector))
+            texto += $", Sector {direccion.Pasajesector}";
+        return texto;
+    }
+
+    private static object DatosEmpresa(Empresa empresa) => new
     {
         rut = empresa.Rut,
         razonSocial = empresa.Razonsocial,
         giro = empresa.Giro,
         paginaWeb = empresa.Paginaweb,
-        direccionLocal = empresa.Direccionlocal
-    }, "Empresa actualizada correctamente.");
-}
+        direccionLocalId = empresa.DireccionlocalId,
+        direccionLocal = FormatearDireccionLocal(empresa.Direccionlocal),
+    };
+
+    private async Task<(Direccion? Direccion, string? Error)> ResolverDireccionLocalAsync(
+        string run, int? id, string? texto, int? direccionActualId = null)
+    {
+        var direccionesPermitidas = _context.Direccion.Where(d =>
+            d.Usuario.Any(u => u.Run == run)
+            || (direccionActualId.HasValue && d.Iddireccion == direccionActualId.Value));
+
+        if (id.HasValue)
+        {
+            var direccion = await direccionesPermitidas
+                .FirstOrDefaultAsync(d => d.Iddireccion == id.Value);
+            return direccion != null
+                ? (direccion, null)
+                : (null, "Selecciona una dirección registrada en tu perfil.");
+        }
+
+        if (string.IsNullOrWhiteSpace(texto))
+            return (null, null);
+
+        // Compatibilidad con el texto del formulario anterior: se resuelve
+        // únicamente cuando identifica una dirección registrada sin ambigüedad.
+        var candidatas = await direccionesPermitidas.ToListAsync();
+        var coincidencias = candidatas.Where(d => string.Equals(
+            FormatearDireccionLocal(d), texto.Trim(), StringComparison.OrdinalIgnoreCase)).ToList();
+        return coincidencias.Count == 1
+            ? (coincidencias[0], null)
+            : (null, "Registra o selecciona la dirección en Mis direcciones y envía su direccionLocalId.");
+    }
+
 }

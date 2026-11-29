@@ -2,47 +2,80 @@ using System.Security.Claims;
 using System.Text;
 using System.Text.Json.Serialization;
 using LaguitoLibre.API.Data;
+using LaguitoLibre.API.Features.Catalogo;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 
 var builder = WebApplication.CreateBuilder(args);
 
-builder.Services.AddDbContext<AppDbContext>(o =>
-o.UseNpgsql(builder.Configuration.GetConnectionString("DefaultConnection")));
+var connectionString =
+    builder.Configuration.GetConnectionString("DefaultConnection");
 
-builder.Services.AddControllers().AddJsonOptions(o =>
-o.JsonSerializerOptions.ReferenceHandler = ReferenceHandler.IgnoreCycles);
+if (string.IsNullOrWhiteSpace(connectionString))
+    throw new InvalidOperationException(
+        "Falta configurar ConnectionStrings:DefaultConnection.");
+
+builder.Services.AddDbContext<AppDbContext>(
+    options => options.UseNpgsql(connectionString));
+
+builder.Services.AddControllers().AddJsonOptions(options =>
+    options.JsonSerializerOptions.ReferenceHandler =
+        ReferenceHandler.IgnoreCycles);
 
 var jwt = builder.Configuration.GetSection("Jwt");
-var signingKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwt["Key"]!));
+var jwtKey = jwt["Key"];
 
-builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
-.AddJwtBearer(o =>
-{
-    o.TokenValidationParameters = new TokenValidationParameters
+if (string.IsNullOrWhiteSpace(jwtKey))
+    throw new InvalidOperationException("Falta configurar Jwt:Key.");
+
+var signingKey =
+    new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtKey));
+
+builder.Services
+    .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+    .AddJwtBearer(options =>
     {
-        ValidateIssuer = true,
-        ValidIssuer = jwt["Issuer"],
-        ValidateAudience = true,
-        ValidAudience = jwt["Audience"],
-        ValidateIssuerSigningKey = true,
-        IssuerSigningKey = signingKey,
-        ValidateLifetime = true,
-        ClockSkew = TimeSpan.FromMinutes(1),
-              RoleClaimType = ClaimTypes.Role,
-              NameClaimType = ClaimTypes.NameIdentifier
-    };
-});
+        options.TokenValidationParameters = new TokenValidationParameters
+        {
+            ValidateIssuer = true,
+            ValidIssuer = jwt["Issuer"],
+            ValidateAudience = true,
+            ValidAudience = jwt["Audience"],
+            ValidateIssuerSigningKey = true,
+            IssuerSigningKey = signingKey,
+            ValidateLifetime = true,
+            ClockSkew = TimeSpan.FromMinutes(1),
+            RoleClaimType = ClaimTypes.Role,
+            NameClaimType = ClaimTypes.NameIdentifier
+        };
+    });
+
 builder.Services.AddAuthorization();
 
-var origins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [];
-builder.Services.AddCors(o => o.AddPolicy("Front", p =>
-p.WithOrigins(origins).AllowAnyHeader().AllowAnyMethod()));
+var origins = builder.Configuration
+    .GetSection("Cors:AllowedOrigins")
+    .Get<string[]>() ?? [];
 
+builder.Services.AddCors(options =>
+    options.AddPolicy("Front", policy =>
+        policy.WithOrigins(origins)
+            .AllowAnyHeader()
+            .AllowAnyMethod()));
+
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddProblemDetails();
+builder.Services.Configure<RouteHandlerOptions>(
+    options => options.ThrowOnBadRequest = false);
 builder.Services.AddOpenApi();
 
+// Primero se crea app.
 var app = builder.Build();
+
+// Después se utiliza.
+app.UseExceptionHandler();
+app.UseStatusCodePages();
 
 if (app.Environment.IsDevelopment())
 {
@@ -53,6 +86,8 @@ app.UseHttpsRedirection();
 app.UseCors("Front");
 app.UseAuthentication();
 app.UseAuthorization();
+
 app.MapControllers();
+app.MapProductosPublicos();
 
 app.Run();

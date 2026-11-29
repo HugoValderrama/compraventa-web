@@ -9,11 +9,15 @@ public partial class Adquiere
 
     public int ServicioId { get; set; }
 
-    public string ClienteId { get; set; } = null!;
+    public int Cantidad { get; set; }
 
-    public DateTime Fecha { get; set; }
+    public int Preciounitario { get; set; }
 
-    public virtual Cliente Cliente { get; set; } = null!;
+    public int? DireccionId { get; set; }
+
+    public virtual Direccion? Direccion { get; set; }
+
+    public virtual Evalua? Evalua { get; set; }
 
     public virtual Servicio Servicio { get; set; } = null!;
 
