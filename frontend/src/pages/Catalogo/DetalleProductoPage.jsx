@@ -9,6 +9,7 @@ import { pesos, recordarProductosConsultados } from './catalogo.js'
 import { caracteristicasProducto, consultarDetalleProducto, fechaProducto, leerIdProducto, regresoAlCatalogo } from './detalleProducto.js'
 import { agregarAlCarrito, cargarCarrito, suscribirCarrito } from '../Carrito/carrito.js'
 import { cargarDeseos, guardarDeseo, quitarDeseo, suscribirDeseos } from '../ListaDeseos/listaDeseos.js'
+import ProductosRelacionados from './ProductosRelacionados.jsx'
 
 function Caracteristicas({ datos }) {
   const filas = caracteristicasProducto(datos)
@@ -174,6 +175,7 @@ export default function DetalleProductoPage() {
               </Paper>
               <Caracteristicas datos={detalle.caracteristicas} />
               <Variantes variantes={detalle.variantes} />
+              <ProductosRelacionados key={producto.id} productoId={producto.id} volverA={volverA} />
             </Stack>
           )}
         </Box>

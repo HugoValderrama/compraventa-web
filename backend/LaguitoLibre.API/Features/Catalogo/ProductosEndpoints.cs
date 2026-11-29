@@ -19,6 +19,7 @@ public static class ProductosEndpoints
                 "Los precios se expresan en pesos chilenos.");
 
         app.MapDetalleProductoPublico();
+        app.MapProductosRelacionadosPublicos();
         return listado;
     }
 
