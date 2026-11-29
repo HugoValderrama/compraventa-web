@@ -1,4 +1,3 @@
-
 import { useCallback, useEffect, useState } from 'react';
 
 import {
@@ -201,7 +200,7 @@ export default function OfertasPage() {
 
     
 
-if (formulario.fechaInicio < hoy) {
+if (!productoEditando && formulario.fechaInicio < hoy) {
   setError('La fecha de inicio no puede ser anterior al día de hoy.');
   return;
 }
@@ -224,7 +223,7 @@ if (formulario.fechaFin < formulario.fechaInicio) {
       if (productoEditando) {
         await actualizarOferta(
           emprendedorId,
-          productoEditando.id,
+          productoEditando.oferta.id,
           datosOferta
         );
       } else {
@@ -355,7 +354,7 @@ if (formulario.fechaFin < formulario.fechaInicio) {
           <Stack spacing={2}>
             {ofertasVisibles.map((producto) => (
               <Paper
-                key={producto.id}
+                key={producto.oferta.id ?? producto.id}
                 elevation={1}
                 sx={{
                   p: 2.5,
@@ -367,7 +366,7 @@ if (formulario.fechaFin < formulario.fechaInicio) {
                   gap: 2,
                 }}
               >
-                <Stack direction="row" spacing={2} alignItems="center">
+                <Stack direction="row" spacing={2} sx={{ alignItems: 'center' }}>
                   <Box
                     sx={{
                       width: 76,
@@ -409,9 +408,11 @@ if (formulario.fechaFin < formulario.fechaInicio) {
                 <Stack
                   direction="row"
                   spacing={1}
-                  alignItems="center"
-                  justifyContent="flex-end"
-                  flexWrap="wrap"
+                  sx={{
+                    alignItems: 'center',
+                    justifyContent: 'flex-end',
+                    flexWrap: 'wrap',
+                  }}
                 >
                   <Chip
                     label={producto.estadoOferta}
@@ -422,6 +423,7 @@ if (formulario.fechaFin < formulario.fechaInicio) {
                   <Button
                     variant="outlined"
                     startIcon={<EditOutlinedIcon />}
+                    disabled={producto.estadoOferta === 'Finalizada'}
                     onClick={() => abrirEditar(producto)}
                   >
                     Editar
@@ -519,7 +521,7 @@ if (formulario.fechaFin < formulario.fechaInicio) {
   onChange={manejarCambio}
   InputLabelProps={{ shrink: true }}
   inputProps={{
-    min: obtenerFechaLocal(),
+    min: productoEditando ? undefined : obtenerFechaLocal(),
   }}
   required
 />

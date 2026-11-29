@@ -1,5 +1,5 @@
-
-import { getProducts, updateProduct } from './productos';
+import { apiFetch } from '../services/api'; // ajusta la ruta si tu api.js está en otra carpeta
+import { getProducts } from './productos';
 
 const obtenerFechaLocal = () => {
   const fecha = new Date();
@@ -10,6 +10,7 @@ const obtenerFechaLocal = () => {
   return `${anio}-${mes}-${dia}`;
 };
 
+// Cálculo local del estado (la API también entrega "estadoOferta" ya calculado).
 export const obtenerEstadoOferta = (oferta) => {
   if (!oferta) return 'Sin oferta';
 
@@ -21,18 +22,19 @@ export const obtenerEstadoOferta = (oferta) => {
   return 'Activa';
 };
 
-const validarOferta = (producto, datos) => {
+// Misma validación que hace la API, para mostrar el mensaje antes de enviar.
+const validarOferta = (precioNormal, datos) => {
   const { fechaInicio, fechaFin, precioOferta } = datos;
   const precio = Number(precioOferta);
 
   const formatoFecha = /^\d{4}-\d{2}-\d{2}$/;
 
-if (!formatoFecha.test(fechaInicio) || !formatoFecha.test(fechaFin)) {
-  throw new Error('Las fechas deben tener un año de exactamente 4 dígitos.');
-}
-
   if (!fechaInicio || !fechaFin) {
     throw new Error('Debes ingresar ambas fechas.');
+  }
+
+  if (!formatoFecha.test(fechaInicio) || !formatoFecha.test(fechaFin)) {
+    throw new Error('Las fechas deben tener un año de exactamente 4 dígitos.');
   }
 
   if (fechaFin < fechaInicio) {
@@ -43,7 +45,12 @@ if (!formatoFecha.test(fechaInicio) || !formatoFecha.test(fechaFin)) {
     throw new Error('El precio de oferta debe ser mayor que cero.');
   }
 
-  if (precio >= Number(producto.precio)) {
+  // La API recibe el precio como número entero.
+  if (!Number.isInteger(precio)) {
+    throw new Error('El precio de oferta debe ser un número entero.');
+  }
+
+  if (precio >= Number(precioNormal)) {
     throw new Error('El precio de oferta debe ser menor que el precio normal.');
   }
 
@@ -54,26 +61,37 @@ if (!formatoFecha.test(fechaInicio) || !formatoFecha.test(fechaFin)) {
   };
 };
 
-// Obtiene los productos pertenecientes a la empresa.
+// API -> forma que usa la pantalla: un "producto" con su oferta dentro.
+// El id es el del PRODUCTO; el de la oferta va en oferta.id (la API lo pide para editar).
+const aItem = (o) => ({
+  id: o.bienId,
+  nombre: o.bienNombre,
+  precio: o.precioNormal,
+  oferta: {
+    id: o.id,
+    fechaInicio: o.fechaInicio,
+    fechaFin: o.fechaFin,
+    precioOferta: o.precioOferta,
+  },
+  estadoOferta: o.estadoOferta,
+});
+
+// GET /api/me/products  ->  productos del emprendedor (los activos).
 export const obtenerProductosParaOferta = async (emprendedorId) => {
   const productos = await getProducts({ emprendedorId });
 
   return productos.filter((producto) => producto.activo !== false);
 };
 
-// Lista las ofertas de los productos de una empresa.
-export const obtenerOfertas = async (emprendedorId) => {
-  const productos = await getProducts({ emprendedorId });
+// GET /api/me/ofertas  ->  ofertas de mis productos (activas, programadas y finalizadas).
+// Las ofertas de servicios también vienen de la API, pero esta pantalla solo muestra productos.
+export const obtenerOfertas = async () => {
+  const lista = await apiFetch('/me/ofertas');
 
-  return productos
-    .filter((producto) => producto.oferta)
-    .map((producto) => ({
-      ...producto,
-      estadoOferta: obtenerEstadoOferta(producto.oferta),
-    }));
+  return lista.filter((o) => o.tipo === 'producto').map(aItem);
 };
 
-// Crea una oferta para un producto.
+// POST /api/ofertas
 export const crearOferta = async (emprendedorId, productoId, datos) => {
   const productos = await getProducts({ emprendedorId });
 
@@ -89,44 +107,48 @@ export const crearOferta = async (emprendedorId, productoId, datos) => {
     throw new Error('No puedes crear ofertas para un producto inactivo.');
   }
 
+  // GET /api/me/products solo trae la oferta activa o programada del producto.
   if (producto.oferta) {
     throw new Error('Este producto ya tiene una oferta registrada.');
   }
 
-  const oferta = validarOferta(producto, datos);
+  const oferta = validarOferta(producto.precio, datos);
 
-  await updateProduct(producto.id, { oferta });
+  const creada = await apiFetch('/ofertas', {
+    method: 'POST',
+    body: JSON.stringify({
+      tipo: 'producto',
+      bienId: Number(producto.id),
+      ...oferta,
+    }),
+  });
 
-  return {
-    ...producto,
-    oferta,
-    estadoOferta: obtenerEstadoOferta(oferta),
-  };
+  return aItem(creada);
 };
 
-// Modifica una oferta existente.
-export const actualizarOferta = async (
-  emprendedorId,
-  productoId,
-  datos
-) => {
-  const productos = await getProducts({ emprendedorId });
+// PUT /api/ofertas/:id
+// Ojo: el segundo parámetro es el id de la OFERTA (oferta.id), no el del producto.
+export const actualizarOferta = async (_emprendedorId, ofertaId, datos) => {
+  const lista = await apiFetch('/me/ofertas');
 
-  const producto = productos.find(
-    (item) => String(item.id) === String(productoId)
+  const actual = lista.find(
+    (o) => o.tipo === 'producto' && String(o.id) === String(ofertaId)
   );
 
-  if (!producto || !producto.oferta) {
+  if (!actual) {
     throw new Error('No se encontró la oferta que deseas editar.');
   }
 
-  const oferta = validarOferta(producto, datos);
+  if (actual.estadoOferta === 'Finalizada') {
+    throw new Error('Una oferta finalizada no se puede modificar.');
+  }
 
-  await updateProduct(producto.id, { oferta });
+  const oferta = validarOferta(actual.precioNormal, datos);
 
-  return {
-    ...producto,
-    oferta,
-    estadoOferta: obtenerEstadoOferta(oferta),
-  };
+  const editada = await apiFetch(`/ofertas/${ofertaId}`, {
+    method: 'PUT',
+    body: JSON.stringify(oferta),
+  });
+
+  return aItem(editada);
 };

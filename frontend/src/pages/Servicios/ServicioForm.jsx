@@ -23,6 +23,7 @@ import {
   CATEGORIAS,
   crearServicio,
   MODALIDADES,
+  obtenerCategorias,
   obtenerServicio,
   RESTRICCIONES_EDAD,
   UNIDADES_COBRO,
@@ -41,6 +42,7 @@ const FORM_VACIO = {
   precio: '',
   unidadCobro: '',
   condiciones: '',
+  incluye: '',
   ubicacion: '',
   duracion: '',
   cupos: '',
@@ -72,6 +74,12 @@ const resumenParaLog = (datos) => ({
 const entero = (texto) =>
   String(texto).trim() === '' ? NaN : Number(texto)
 
+// Límites que valida la API (si se superan responde 400).
+const MAX_NOMBRE = 50
+const MAX_TEXTO_CORTO = 100 // lugar, duración y días/horario
+const MAX_TEXTO_LARGO = 500 // descripción, condiciones y qué incluye
+const MAX_NUMERO = 2147483647 // la API recibe precio y cupos como enteros de 32 bits
+
 // Devuelve { campo: mensaje } con los errores encontrados.
 function validar(f) {
   const errores = {}
@@ -80,8 +88,8 @@ function validar(f) {
   const cupos = entero(f.cupos)
 
   if (!nombre) errores.nombre = 'El nombre es obligatorio.'
-  else if (nombre.length > 80) {
-    errores.nombre = 'El nombre puede tener hasta 80 caracteres.'
+  else if (nombre.length > MAX_NOMBRE) {
+    errores.nombre = `El nombre puede tener hasta ${MAX_NOMBRE} caracteres.`
   }
 
   if (!f.categoria) errores.categoria = 'Elige una categoría.'
@@ -92,6 +100,8 @@ function validar(f) {
 
   if (!Number.isSafeInteger(precio) || precio < 1) {
     errores.precio = 'El precio debe ser un número entero mayor que cero.'
+  } else if (precio > MAX_NUMERO) {
+    errores.precio = 'El precio indicado es demasiado alto.'
   }
   if (!f.unidadCobro) errores.unidadCobro = 'Elige una unidad de cobro.'
   if (!f.condiciones.trim()) {
@@ -99,11 +109,29 @@ function validar(f) {
   }
 
   if (!f.ubicacion.trim()) errores.ubicacion = 'El lugar de atención es obligatorio.'
+  else if (f.ubicacion.trim().length > MAX_TEXTO_CORTO) {
+    errores.ubicacion = `El lugar puede tener hasta ${MAX_TEXTO_CORTO} caracteres.`
+  }
+
   if (!f.duracion.trim()) errores.duracion = 'La duración es obligatoria.'
+  else if (f.duracion.trim().length > MAX_TEXTO_CORTO) {
+    errores.duracion = `La duración puede tener hasta ${MAX_TEXTO_CORTO} caracteres.`
+  }
+
   if (!Number.isSafeInteger(cupos) || cupos < 1) {
     errores.cupos = 'Los cupos deben ser un número entero mayor que cero.'
+  } else if (cupos > MAX_NUMERO) {
+    errores.cupos = 'Los cupos indicados son demasiado altos.'
   }
+
   if (!f.diasHorario.trim()) errores.diasHorario = 'Indica los días y el horario.'
+  else if (f.diasHorario.trim().length > MAX_TEXTO_CORTO) {
+    errores.diasHorario = `Los días y el horario pueden tener hasta ${MAX_TEXTO_CORTO} caracteres.`
+  }
+
+  if (f.incluye.trim().length > MAX_TEXTO_LARGO) {
+    errores.incluye = `Lo que incluye puede tener hasta ${MAX_TEXTO_LARGO} caracteres.`
+  }
 
   if (f.proximaFecha && Number.isNaN(new Date(f.proximaFecha).getTime())) {
     errores.proximaFecha = 'Elige una fecha válida.'
@@ -131,6 +159,7 @@ const normalizar = (f) => ({
   permiteCotizacion: f.permiteCotizacion,
   foto: f.foto,
   condiciones: f.condiciones.trim(),
+  incluye: f.incluye.trim(),
 })
 
 /* ------------------------------------------------------------------ */
@@ -145,6 +174,25 @@ function Formulario({ id, inicial }) {
   const [errores, setErrores] = useState({})
   const [errorEnvio, setErrorEnvio] = useState('')
   const [guardando, setGuardando] = useState(false)
+  const [categorias, setCategorias] = useState(() => [...CATEGORIAS])
+  const [errorCategorias, setErrorCategorias] = useState(false)
+
+  // Las categorías salen de la base de datos (GET /api/categories).
+  useEffect(() => {
+    let vigente = true
+
+    obtenerCategorias()
+      .then((nombres) => {
+        if (vigente) setCategorias(nombres)
+      })
+      .catch(() => {
+        if (vigente) setErrorCategorias(true)
+      })
+
+    return () => {
+      vigente = false
+    }
+  }, [])
 
   const cambiar = (campo) => (e) => {
     setForm((actual) => ({ ...actual, [campo]: e.target.value }))
@@ -216,7 +264,7 @@ function Formulario({ id, inicial }) {
     />
   )
 
-  const lista = (name, label, opciones) =>
+  const lista = (name, label, opciones, extra = {}) =>
     campo(name, label, {
       select: true,
       children: opciones.map(({ valor, etiqueta }) => (
@@ -224,12 +272,19 @@ function Formulario({ id, inicial }) {
           {etiqueta}
         </MenuItem>
       )),
+      ...extra,
     })
 
   const comoOpciones = (textos) =>
     textos.map((t) => ({ valor: t, etiqueta: t }))
 
   const precio = entero(form.precio)
+
+  // Si el servicio ya tiene una categoría que no vino en la lista, se conserva como opción.
+  const opcionesCategoria =
+    !form.categoria || categorias.includes(form.categoria)
+      ? categorias
+      : [form.categoria, ...categorias]
 
   return (
     <Paper component="form" noValidate onSubmit={enviar} sx={{ p: 3 }}>
@@ -242,18 +297,24 @@ function Formulario({ id, inicial }) {
       >
         <Stack spacing={2}>
           {campo('nombre', 'Nombre del servicio', {
-            slotProps: { htmlInput: { maxLength: 80 } },
+            slotProps: { htmlInput: { maxLength: MAX_NOMBRE } },
           })}
 
           <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
-            {lista('categoria', 'Categoría', comoOpciones(CATEGORIAS))}
+            {lista('categoria', 'Categoría', comoOpciones(opcionesCategoria), {
+              helperText:
+                errores.categoria ??
+                (errorCategorias
+                  ? 'No se pudieron cargar las categorías. Recarga la página.'
+                  : undefined),
+            })}
             {lista('modalidad', 'Modalidad', comoOpciones(MODALIDADES))}
           </Stack>
 
           {campo('descripcion', 'Descripción y alcance', {
             multiline: true,
             minRows: 3,
-            slotProps: { htmlInput: { maxLength: 500 } },
+            slotProps: { htmlInput: { maxLength: MAX_TEXTO_LARGO } },
           })}
 
           <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
@@ -275,7 +336,16 @@ function Formulario({ id, inicial }) {
           {campo('condiciones', 'Condiciones y cancelación', {
             multiline: true,
             minRows: 2,
-            slotProps: { htmlInput: { maxLength: 300 } },
+            slotProps: { htmlInput: { maxLength: MAX_TEXTO_LARGO } },
+          })}
+
+          {campo('incluye', 'Qué incluye', {
+            required: false,
+            multiline: true,
+            minRows: 2,
+            slotProps: { htmlInput: { maxLength: MAX_TEXTO_LARGO } },
+            helperText:
+              errores.incluye ?? 'Opcional. Por ejemplo: materiales, herramientas, certificado.',
           })}
         </Stack>
 
@@ -284,10 +354,15 @@ function Formulario({ id, inicial }) {
             Agenda y ubicación
           </Typography>
 
-          {campo('ubicacion', 'Lugar de atención')}
+          {campo('ubicacion', 'Lugar de atención', {
+            slotProps: { htmlInput: { maxLength: MAX_TEXTO_CORTO } },
+          })}
 
           <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
-            {campo('duracion', 'Duración', { placeholder: '2 horas' })}
+            {campo('duracion', 'Duración', {
+              placeholder: '2 horas',
+              slotProps: { htmlInput: { maxLength: MAX_TEXTO_CORTO } },
+            })}
             {campo('cupos', 'Cupos', {
               type: 'number',
               slotProps: { htmlInput: { min: 1 } },
@@ -296,6 +371,7 @@ function Formulario({ id, inicial }) {
 
           {campo('diasHorario', 'Días y horario', {
             placeholder: 'Sábados · 10:00 a 12:00',
+            slotProps: { htmlInput: { maxLength: MAX_TEXTO_CORTO } },
           })}
 
           {campo('proximaFecha', 'Próxima fecha disponible', {
