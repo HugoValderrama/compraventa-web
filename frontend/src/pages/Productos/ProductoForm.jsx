@@ -20,7 +20,7 @@ import Pantalla from './Pantalla';
 import Notificacion from '../../components/molecules/Notificacion';
 import VariantesEditor from '../../components/organisms/producto/VariantesEditor';
 import FotosUploader from '../../components/organisms/producto/FotosUploader';
-import { createProduct, getCategories, getProduct, updateProduct } from '../../mocks/productos';
+import { createProduct, getCategories, getProduct, subirFoto, updateProduct } from '../../mocks/productos';
 import { getMe } from '../../mocks/usuario';
 import { esEmprendedor } from '../../utils/roles';
 import {
@@ -139,7 +139,18 @@ export default function ProductoForm({ id }) {
 
     setGuardando(true);
     try {
-      const datos = aDatos(form);
+      // Las fotos elegidas desde el computador (tienen "archivo") se suben primero:
+      // el producto solo guarda URLs. Se conserva el orden (la primera es la principal).
+      const fotos = await Promise.all(
+        form.fotos.map(async (foto) =>
+          foto.archivo ? { id: foto.id, url: await subirFoto(foto.archivo) } : foto
+        )
+      );
+      form.fotos.forEach((foto) => foto.archivo && URL.revokeObjectURL(foto.url));
+      // Si guardar el producto falla, al reintentar estas fotos ya no se vuelven a subir.
+      setForm((f) => ({ ...f, fotos }));
+
+      const datos = aDatos({ ...form, fotos });
       if (modoEditar) {
         await updateProduct(id, datos);
       } else {

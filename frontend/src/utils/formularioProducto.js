@@ -80,7 +80,7 @@ export function aDatos(form) {
       sku: v.sku.trim(),
       stock: Number(v.stock),
     })),
-    // TODO: conectar API (subir los archivos y guardar las URLs definitivas)
+    // Aquí ya son URLs definitivas: ProductoForm sube los archivos antes de llamar a aDatos.
     fotos: form.fotos.map((f) => f.url),
     caracteristicas: {
       Material: form.material.trim(),

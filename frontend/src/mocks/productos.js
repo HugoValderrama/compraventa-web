@@ -210,7 +210,8 @@ function aCuerpo(data) {
   // La API espera el id de la variante como TEXTO (las variantes nuevas llevan un id inventado y se crean).
   cuerpo.variantes = data.variantes.map((v) => ({ ...v, id: String(v.id) }));
 
-  // Solo URLs reales: las "blob:" de fotos recién elegidas no sirven fuera del navegador.
+  // Red de seguridad: ProductoForm sube los archivos ANTES de guardar, así que aquí solo deberían
+  // llegar URLs reales. Las "blob:" no sirven fuera del navegador.
   cuerpo.fotos = (data.fotos ?? []).filter((u) => u && !u.startsWith('blob:') && u.length <= 2000);
 
   // Sin características vacías.
@@ -255,6 +256,15 @@ export async function updateProduct(id, data) {
 export async function deleteProduct(id) {
   await apiFetch(`/products/${id}`, { method: 'DELETE' });
   return { ok: true };
+}
+
+// POST /api/uploads/fotos   (multipart/form-data, campo "archivo")  ->  { url }
+// Sube UNA imagen (JPG o PNG, máx. 5 MB) y devuelve la URL pública que se guarda en el producto.
+export async function subirFoto(archivo) {
+  const formData = new FormData();
+  formData.append('archivo', archivo);
+  const { url } = await apiFetch('/uploads/fotos', { method: 'POST', body: formData });
+  return url;
 }
 
 // ---------------------------------------------------------------------------

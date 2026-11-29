@@ -23,7 +23,8 @@ export async function apiFetch(endpoint, options = {}) {
     const token = esAuth ? localStorage.getItem("token") : await tokenDeDesarrollo();
 
     const headers = {
-        ...(options.body && { "Content-Type": "application/json" }),
+        // Con FormData (subida de archivos) el navegador pone solo el Content-Type con su boundary
+        ...(options.body && !(options.body instanceof FormData) && { "Content-Type": "application/json" }),
         ...(token && { Authorization: `Bearer ${token}` }),
         ...options.headers,
     };

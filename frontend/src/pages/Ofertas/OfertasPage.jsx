@@ -28,6 +28,7 @@ import { getEmpresa } from '../../mocks/usuario';
 import {
   obtenerOfertas,
   obtenerProductosParaOferta,
+  obtenerServiciosParaOferta,
   crearOferta,
   actualizarOferta,
 } from '../../mocks/ofertas';
@@ -79,7 +80,7 @@ const FILTROS = [
 ];
 
 const formularioInicial = {
-  productoId: '',
+  bienClave: '', // "producto-3" o "servicio-3": los ids de productos y servicios pueden repetirse
   fechaInicio: '',
   fechaFin: '',
   precioOferta: '',
@@ -103,10 +104,14 @@ const formatearFecha = (fecha) => {
   return `${dia}/${mes}/${anio}`;
 };
 
+const claveBien = (bien) => `${bien.tipo}-${bien.id}`;
+
+const ETIQUETA_TIPO = { producto: 'Producto', servicio: 'Servicio' };
+
 export default function OfertasPage() {
   const [emprendedorId, setEmprendedorId] = useState(null);
   const [ofertas, setOfertas] = useState([]);
-  const [productos, setProductos] = useState([]);
+  const [bienes, setBienes] = useState([]); // productos y servicios que pueden recibir una oferta
 
   const [cargando, setCargando] = useState(true);
   const [guardando, setGuardando] = useState(false);
@@ -115,7 +120,7 @@ export default function OfertasPage() {
   const [filtro, setFiltro] = useState('todas');
 
   const [dialogoAbierto, setDialogoAbierto] = useState(false);
-  const [productoEditando, setProductoEditando] = useState(null);
+  const [ofertaEditando, setOfertaEditando] = useState(null);
   const [formulario, setFormulario] = useState(formularioInicial);
 
   const cargarDatos = useCallback(async () => {
@@ -128,13 +133,14 @@ export default function OfertasPage() {
 
       setEmprendedorId(idEmpresa);
 
-      const [ofertasObtenidas, productosObtenidos] = await Promise.all([
+      const [ofertasObtenidas, productosObtenidos, serviciosObtenidos] = await Promise.all([
         obtenerOfertas(idEmpresa),
         obtenerProductosParaOferta(idEmpresa),
+        obtenerServiciosParaOferta(),
       ]);
 
       setOfertas(ofertasObtenidas);
-      setProductos(productosObtenidos);
+      setBienes([...productosObtenidos, ...serviciosObtenidos]);
     } catch (err) {
       setError(err.message || 'No se pudieron cargar las ofertas.');
     } finally {
@@ -147,20 +153,20 @@ export default function OfertasPage() {
   }, [cargarDatos]);
 
   const abrirCrear = () => {
-    setProductoEditando(null);
+    setOfertaEditando(null);
     setFormulario(formularioInicial);
     setError('');
     setDialogoAbierto(true);
   };
 
-  const abrirEditar = (producto) => {
-    setProductoEditando(producto);
+  const abrirEditar = (item) => {
+    setOfertaEditando(item);
 
     setFormulario({
-      productoId: String(producto.id),
-      fechaInicio: producto.oferta.fechaInicio,
-      fechaFin: producto.oferta.fechaFin,
-      precioOferta: String(producto.oferta.precioOferta),
+      bienClave: claveBien(item),
+      fechaInicio: item.oferta.fechaInicio,
+      fechaFin: item.oferta.fechaFin,
+      precioOferta: String(item.oferta.precioOferta),
     });
 
     setError('');
@@ -171,7 +177,7 @@ export default function OfertasPage() {
     if (guardando) return;
 
     setDialogoAbierto(false);
-    setProductoEditando(null);
+    setOfertaEditando(null);
     setFormulario(formularioInicial);
     setError('');
   };
@@ -185,8 +191,8 @@ export default function OfertasPage() {
     }));
   };
 
-  const productoSeleccionado = productos.find(
-    (producto) => String(producto.id) === String(formulario.productoId)
+  const bienSeleccionado = bienes.find(
+    (bien) => claveBien(bien) === formulario.bienClave
   );
 
   const guardarOferta = async (evento) => {
@@ -201,7 +207,7 @@ export default function OfertasPage() {
 
     
 
-if (!productoEditando && formulario.fechaInicio < hoy) {
+if (!ofertaEditando && formulario.fechaInicio < hoy) {
   setError('La fecha de inicio no puede ser anterior al día de hoy.');
   return;
 }
@@ -221,22 +227,27 @@ if (formulario.fechaFin < formulario.fechaInicio) {
         precioOferta: formulario.precioOferta,
       };
 
-      if (productoEditando) {
+      if (ofertaEditando) {
         await actualizarOferta(
           emprendedorId,
-          productoEditando.oferta.id,
+          ofertaEditando.oferta.id,
           datosOferta
         );
       } else {
+        if (!bienSeleccionado) {
+          throw new Error('Selecciona un producto o un servicio.');
+        }
+
         await crearOferta(
           emprendedorId,
-          formulario.productoId,
+          bienSeleccionado.tipo,
+          bienSeleccionado.id,
           datosOferta
         );
       }
 
       setDialogoAbierto(false);
-      setProductoEditando(null);
+      setOfertaEditando(null);
       setFormulario(formularioInicial);
 
       await cargarDatos();
@@ -247,10 +258,10 @@ if (formulario.fechaFin < formulario.fechaInicio) {
     }
   };
 
-  const productosDisponibles = productos.filter(
-    (producto) =>
-      !producto.oferta ||
-      String(producto.id) === String(productoEditando?.id)
+  const bienesDisponibles = bienes.filter(
+    (bien) =>
+      !bien.oferta ||
+      (ofertaEditando && claveBien(bien) === claveBien(ofertaEditando))
   );
 
   const filtroActual = FILTROS.find((f) => f.valor === filtro);
@@ -300,7 +311,7 @@ if (formulario.fechaFin < formulario.fechaInicio) {
           mb: 2,
         }}
       >
-        Administra los descuentos y la vigencia de tus productos.
+        Administra los descuentos y la vigencia de tus productos y servicios.
       </Typography>
 
       {error && !dialogoAbierto && (
@@ -324,7 +335,7 @@ if (formulario.fechaFin < formulario.fechaInicio) {
             </Typography>
 
             <Typography variant="body2" color="text.secondary">
-              Crea una oferta temporal para uno de tus productos.
+              Crea una oferta temporal para uno de tus productos o servicios.
             </Typography>
 
             {/* Se conserva el botón central */}
@@ -430,6 +441,12 @@ if (formulario.fechaFin < formulario.fechaInicio) {
                   }}
                 >
                   <Chip
+                    label={ETIQUETA_TIPO[producto.tipo] ?? 'Producto'}
+                    variant="outlined"
+                    size="small"
+                  />
+
+                  <Chip
                     label={producto.estadoOferta}
                     color={estadoColor(producto.estadoOferta)}
                     size="small"
@@ -476,7 +493,7 @@ if (formulario.fechaFin < formulario.fechaInicio) {
       >
         <Box component="form" onSubmit={guardarOferta}>
           <DialogTitle>
-            {productoEditando ? 'Editar oferta' : 'Crear oferta temporal'}
+            {ofertaEditando ? 'Editar oferta' : 'Crear oferta temporal'}
           </DialogTitle>
 
           <DialogContent>
@@ -490,28 +507,30 @@ if (formulario.fechaFin < formulario.fechaInicio) {
               <TextField
                 select
                 fullWidth
-                label="Producto"
-                name="productoId"
-                value={formulario.productoId}
+                label="Producto o servicio"
+                name="bienClave"
+                value={formulario.bienClave}
+                helperText={
+                  !ofertaEditando && bienesDisponibles.length === 0
+                    ? 'No tienes productos ni servicios activos sin oferta.'
+                    : undefined
+                }
                 onChange={manejarCambio}
-                disabled={Boolean(productoEditando)}
+                disabled={Boolean(ofertaEditando)}
                 required
               >
-                {productosDisponibles.map((producto) => (
-                  <MenuItem
-                    key={producto.id}
-                    value={String(producto.id)}
-                  >
-                    {producto.nombre} — {formatoPrecio(producto.precio)}
+                {bienesDisponibles.map((bien) => (
+                  <MenuItem key={claveBien(bien)} value={claveBien(bien)}>
+                    {bien.nombre} ({ETIQUETA_TIPO[bien.tipo]}) — {formatoPrecio(bien.precio)}
                   </MenuItem>
                 ))}
               </TextField>
 
-              {productoSeleccionado && (
+              {bienSeleccionado && (
                 <Alert severity="info">
-                  Precio normal del producto:{' '}
+                  Precio normal del {bienSeleccionado.tipo}:{' '}
                   <strong>
-                    {formatoPrecio(productoSeleccionado.precio)}
+                    {formatoPrecio(bienSeleccionado.precio)}
                   </strong>
                 </Alert>
               )}
@@ -536,7 +555,7 @@ if (formulario.fechaFin < formulario.fechaInicio) {
   onChange={manejarCambio}
   InputLabelProps={{ shrink: true }}
   inputProps={{
-    min: productoEditando ? undefined : obtenerFechaLocal(),
+    min: ofertaEditando ? undefined : obtenerFechaLocal(),
   }}
   required
 />

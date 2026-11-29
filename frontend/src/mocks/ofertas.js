@@ -1,5 +1,6 @@
 import { apiFetch } from '../services/api'; // ajusta la ruta si tu api.js está en otra carpeta
 import { getProducts } from './productos';
+import { obtenerServicios } from './servicios';
 
 const obtenerFechaLocal = () => {
   const fecha = new Date();
@@ -61,10 +62,12 @@ const validarOferta = (precioNormal, datos) => {
   };
 };
 
-// API -> forma que usa la pantalla: un "producto" con su oferta dentro.
-// El id es el del PRODUCTO; el de la oferta va en oferta.id (la API lo pide para editar).
+// API -> forma que usa la pantalla: un bien (producto o servicio) con su oferta dentro.
+// El id es el del BIEN; el de la oferta va en oferta.id (la API lo pide para editar).
+// "tipo" es "producto" o "servicio": un producto y un servicio pueden tener el mismo id.
 const aItem = (o) => ({
   id: o.bienId,
+  tipo: o.tipo,
   nombre: o.bienNombre,
   precio: o.precioNormal,
   oferta: {
@@ -80,45 +83,53 @@ const aItem = (o) => ({
 export const obtenerProductosParaOferta = async (emprendedorId) => {
   const productos = await getProducts({ emprendedorId });
 
-  return productos.filter((producto) => producto.activo !== false);
+  return productos
+    .filter((producto) => producto.activo !== false)
+    .map((producto) => ({ ...producto, tipo: 'producto' }));
 };
 
-// GET /api/me/ofertas  ->  ofertas de mis productos (activas, programadas y finalizadas).
-// Las ofertas de servicios también vienen de la API, pero esta pantalla solo muestra productos.
+// GET /api/me/servicios  ->  servicios del emprendedor (los activos; los pausados no admiten ofertas).
+// Cada servicio trae "oferta" (vigente o próxima) si ya tiene una.
+export const obtenerServiciosParaOferta = async () => {
+  const servicios = await obtenerServicios();
+
+  return servicios
+    .filter((servicio) => servicio.estado === 'Activo')
+    .map((servicio) => ({ ...servicio, tipo: 'servicio' }));
+};
+
+// GET /api/me/ofertas  ->  ofertas de mis productos Y servicios (activas, programadas y finalizadas).
 export const obtenerOfertas = async () => {
   const lista = await apiFetch('/me/ofertas');
 
-  return lista.filter((o) => o.tipo === 'producto').map(aItem);
+  return lista.map(aItem);
 };
 
-// POST /api/ofertas
-export const crearOferta = async (emprendedorId, productoId, datos) => {
-  const productos = await getProducts({ emprendedorId });
+// POST /api/ofertas      tipo: "producto" | "servicio"
+export const crearOferta = async (emprendedorId, tipo, bienId, datos) => {
+  const bienes =
+    tipo === 'servicio'
+      ? await obtenerServiciosParaOferta()
+      : await obtenerProductosParaOferta(emprendedorId);
 
-  const producto = productos.find(
-    (item) => String(item.id) === String(productoId)
-  );
+  const bien = bienes.find((item) => String(item.id) === String(bienId));
 
-  if (!producto) {
-    throw new Error('No se encontró el producto seleccionado.');
+  if (!bien) {
+    throw new Error(`No se encontró el ${tipo} seleccionado, o está inactivo.`);
   }
 
-  if (producto.activo === false) {
-    throw new Error('No puedes crear ofertas para un producto inactivo.');
+  // Tanto /me/products como /me/servicios traen solo la oferta activa o programada del bien.
+  if (bien.oferta) {
+    throw new Error(`Este ${tipo} ya tiene una oferta registrada.`);
   }
 
-  // GET /api/me/products solo trae la oferta activa o programada del producto.
-  if (producto.oferta) {
-    throw new Error('Este producto ya tiene una oferta registrada.');
-  }
-
-  const oferta = validarOferta(producto.precio, datos);
+  const oferta = validarOferta(bien.precio, datos);
 
   const creada = await apiFetch('/ofertas', {
     method: 'POST',
     body: JSON.stringify({
-      tipo: 'producto',
-      bienId: Number(producto.id),
+      tipo,
+      bienId: Number(bien.id),
       ...oferta,
     }),
   });
@@ -131,9 +142,8 @@ export const crearOferta = async (emprendedorId, productoId, datos) => {
 export const actualizarOferta = async (_emprendedorId, ofertaId, datos) => {
   const lista = await apiFetch('/me/ofertas');
 
-  const actual = lista.find(
-    (o) => o.tipo === 'producto' && String(o.id) === String(ofertaId)
-  );
+  // El id de la oferta es único entre productos y servicios.
+  const actual = lista.find((o) => String(o.id) === String(ofertaId));
 
   if (!actual) {
     throw new Error('No se encontró la oferta que deseas editar.');

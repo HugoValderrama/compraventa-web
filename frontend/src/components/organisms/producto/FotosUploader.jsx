@@ -18,7 +18,7 @@ export default function FotosUploader({ fotos, onChange, disabled = false }) {
       if (mensaje) {
         nuevosRechazos.push(mensaje);
       } else {
-        // TODO: conectar API (subir el archivo; hoy se usa una URL local)
+        // Vista previa local: el archivo se sube al guardar el producto (ver ProductoForm).
         aceptadas.push({ id: nuevoId('f'), url: URL.createObjectURL(archivo), archivo });
       }
     });
