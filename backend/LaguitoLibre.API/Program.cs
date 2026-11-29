@@ -7,7 +7,7 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
-
+using LaguitoLibre.API.Features.Comunidad;
 var builder = WebApplication.CreateBuilder(args);
 
 var connectionString =
@@ -90,5 +90,7 @@ app.UseAuthorization();
 app.MapControllers();
 app.MapProductosPublicos();
 app.MapServiciosPublicos();
+app.MapComunidadPublica();
+
 
 app.Run();
