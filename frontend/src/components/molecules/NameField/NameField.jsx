@@ -1,46 +1,95 @@
+
 import { useEffect, useState } from "react";
 import Box from "@mui/material/Box";
 import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
 
-function NameField({ onValidityChange }) {
-  const [nombre, setNombre] = useState("");
+const formatoNombre = /^[\p{L}]+(?:[ '\-][\p{L}]+)*$/u;
+const caracteresPermitidos = /^[\p{L} '\-]*$/u;
 
-  // Solo letras (incluyendo tildes y ñ) y espacios
-  const formatoNombre = /^[A-Za-zÁÉÍÓÚáéíóúÑñÜü\s]+$/;
+const campos = [
+  {
+    clave: "nombre1",
+    etiqueta: "Primer nombre",
+    obligatorio: true,
+  },
+  {
+    clave: "nombre2",
+    etiqueta: "Segundo nombre",
+    obligatorio: false,
+  },
+  {
+    clave: "apellido1",
+    etiqueta: "Primer apellido",
+    obligatorio: true,
+  },
+  {
+    clave: "apellido2",
+    etiqueta: "Segundo apellido",
+    obligatorio: false,
+  },
+];
 
-  const nombreValido =
-    nombre.trim().length >= 2 &&
-    formatoNombre.test(nombre);
-    useEffect(() => {
-  if (onValidityChange) {
-    onValidityChange(nombreValido);
-  }
-}, [nombreValido, onValidityChange]);
+function NameField({ onValidityChange, onChange }) {
+  const [nombres, setNombres] = useState({
+    nombre1: "",
+    nombre2: "",
+    apellido1: "",
+    apellido2: "",
+  });
 
-  const mostrarValidacion = nombre.length > 0;
+  const validarCampo = (valor, obligatorio) => {
+    if (valor === "") {
+      return !obligatorio;
+    }
 
-  
+    return (
+      valor.length <= 20 &&
+      valor === valor.trim() &&
+      formatoNombre.test(valor)
+    );
+  };
 
-const handleChange = (event) => {
-  const nuevoNombre = event.target.value;
+  const nombreValido = campos.every((campo) =>
+    validarCampo(
+      nombres[campo.clave],
+      campo.obligatorio
+    )
+  );
 
-  // No permitir espacios al inicio
-  if (nuevoNombre.startsWith(" ")) {
-    return;
-  }
+  const mostrarValidacion = Object.values(nombres).some(
+    (valor) => valor.length > 0
+  );
 
-  // Permitir letras, tildes, ñ y espacios
-  const soloLetras = /^[A-Za-zÁÉÍÓÚáéíóúÑñÜü ]*$/;
+  useEffect(() => {
+    onValidityChange?.(nombreValido);
+  }, [nombreValido, onValidityChange]);
 
-  if (!soloLetras.test(nuevoNombre)) {
-    return;
-  }
+  useEffect(() => {
+    onChange?.(nombres);
+  }, [nombres, onChange]);
 
-  setNombre(nuevoNombre);
-};
+  const handleChange = (campo, valor) => {
+    // No permitir espacios al inicio
+    if (valor.startsWith(" ")) {
+      return;
+    }
 
+    // No permitir números ni símbolos no válidos
+    if (!caracteresPermitidos.test(valor)) {
+      return;
+    }
 
+    // Máximo de 20 caracteres por campo
+    if (valor.length > 20) {
+      return;
+    }
+
+    setNombres((anterior) => ({
+      ...anterior,
+      [campo]: valor,
+    }));
+  };
 
   return (
     <Box sx={{ width: "100%" }}>
@@ -59,7 +108,7 @@ const handleChange = (event) => {
             fontWeight: "bold",
           }}
         >
-          Nombre completo
+          Datos personales
         </Typography>
 
         {mostrarValidacion && (
@@ -70,37 +119,76 @@ const handleChange = (event) => {
               fontWeight: "bold",
             }}
           >
-            {nombreValido ? "Nombre válido ✓" : "Nombre inválido"}
+            {nombreValido
+              ? "Nombre válido ✓"
+              : "Nombre incompleto o inválido"}
           </Typography>
         )}
       </Box>
 
-      <TextField
-        value={nombre}
-        onChange={handleChange}
-        fullWidth
-        variant="outlined"
-        placeholder="Ej: Pablo González"
+      <Box
         sx={{
-          "& .MuiOutlinedInput-root": {
-            height: "50px",
-            backgroundColor: "#FFFFFF",
-            borderRadius: "8px",
-
-            "& fieldset": {
-              borderColor: "#D9D9D9",
-            },
-
-            "&:hover fieldset": {
-              borderColor: "#B5B0B0",
-            },
-
-            "&.Mui-focused fieldset": {
-              borderColor: "#62A7F5",
-            },
+          display: "grid",
+          gridTemplateColumns: {
+            xs: "1fr",
+            sm: "1fr 1fr",
           },
+          gap: "12px",
         }}
-      />
+      >
+        {campos.map((campo) => (
+          <Box key={campo.clave}>
+            <Typography
+              sx={{
+                color: "#808080",
+                fontSize: "13px",
+                fontWeight: "bold",
+                marginBottom: "6px",
+              }}
+            >
+              {campo.etiqueta}
+              {campo.obligatorio ? " *" : ""}
+            </Typography>
+
+            <TextField
+              value={nombres[campo.clave]}
+              onChange={(event) =>
+                handleChange(
+                  campo.clave,
+                  event.target.value
+                )
+              }
+              fullWidth
+              variant="outlined"
+              required={campo.obligatorio}
+              placeholder={campo.etiqueta}
+              inputProps={{
+                maxLength: 20,
+                "aria-label": campo.etiqueta,
+              }}
+              sx={{
+                "& .MuiOutlinedInput-root": {
+                  height: "50px",
+                  backgroundColor: "#FFFFFF",
+                  borderRadius: "8px",
+
+                  "& fieldset": {
+                    borderColor: "#D9D9D9",
+                  },
+
+                  "&:hover fieldset": {
+                    borderColor: "#B5B0B0",
+                  },
+
+                  "&.Mui-focused fieldset": {
+                    borderColor: "#62A7F5",
+                  },
+                },
+              }}
+            />
+          </Box>
+        ))}
+      </Box>
     </Box>
   );
 }

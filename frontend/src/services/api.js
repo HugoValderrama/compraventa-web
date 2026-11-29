@@ -51,3 +51,9 @@ export async function login({ run, password }) {
 export async function getMe() {
     return apiFetch("/Users/me");
 }
+export async function registrarUsuario(datos) {
+    return apiFetch("/Auth/registro", {
+        method: "POST",
+        body: JSON.stringify(datos),
+    });
+}

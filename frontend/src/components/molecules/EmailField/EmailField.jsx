@@ -1,21 +1,29 @@
+
 import { useEffect, useState } from "react";
 import Autocomplete from "@mui/material/Autocomplete";
 import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
 import Box from "@mui/material/Box";
 
-function EmailField({ onValidityChange }) {
+function EmailField({ onValidityChange, onChange }) {
   const [email, setEmail] = useState("");
 
-  // Validar formato del correo
-  const emailValido = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
-  useEffect(() => {
-  if (onValidityChange) {
-    onValidityChange(emailValido);
-  }
-}, [emailValido, onValidityChange]);
+  // Validar formato y longitud del correo
+  const emailValido =
+    email.length <= 50 &&
+    /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
 
-  // Mostrar mensaje solo cuando el usuario ya escribió @
+  // Enviar resultado de la validación
+  useEffect(() => {
+    onValidityChange?.(emailValido);
+  }, [emailValido, onValidityChange]);
+
+  // Enviar correo al formulario principal
+  useEffect(() => {
+    onChange?.(email);
+  }, [email, onChange]);
+
+  // Mostrar mensaje cuando el usuario escribe @
   const mostrarValidacion = email.includes("@");
 
   const obtenerSugerencias = () => {
@@ -33,7 +41,21 @@ function EmailField({ onValidityChange }) {
       `${nombre}@gmail.com`,
       `${nombre}@hotmail.com`,
       `${nombre}@outlook.com`,
-    ];
+    ].filter((correo) => correo.length <= 50);
+  };
+
+  const handleChange = (nuevoValor) => {
+    // No permitir espacios
+    if (/\s/.test(nuevoValor)) {
+      return;
+    }
+
+    // Máximo de 50 caracteres
+    if (nuevoValor.length > 50) {
+      return;
+    }
+
+    setEmail(nuevoValor);
   };
 
   return (
@@ -65,7 +87,9 @@ function EmailField({ onValidityChange }) {
               fontWeight: "bold",
             }}
           >
-            {emailValido ? "Email válido ✓" : "Email inválido"}
+            {emailValido
+              ? "Email válido ✓"
+              : "Email inválido"}
           </Typography>
         )}
       </Box>
@@ -75,7 +99,7 @@ function EmailField({ onValidityChange }) {
         options={obtenerSugerencias()}
         inputValue={email}
         onInputChange={(event, nuevoValor) => {
-          setEmail(nuevoValor);
+          handleChange(nuevoValor);
         }}
         renderInput={(params) => (
           <TextField
@@ -83,6 +107,11 @@ function EmailField({ onValidityChange }) {
             type="email"
             variant="outlined"
             placeholder="ejemplo@gmail.com"
+            inputProps={{
+              ...params.inputProps,
+              maxLength: 50,
+              "aria-label": "Correo electrónico",
+            }}
             sx={{
               "& .MuiOutlinedInput-root": {
                 minHeight: "50px",

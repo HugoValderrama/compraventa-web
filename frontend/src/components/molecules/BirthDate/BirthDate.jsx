@@ -1,19 +1,32 @@
+
 import { useEffect, useState } from "react";
 import Box from "@mui/material/Box";
 import Typography from "@mui/material/Typography";
 import Select from "@mui/material/Select";
 import MenuItem from "@mui/material/MenuItem";
 
-function BirthDate({ onValidityChange }) {
+function BirthDate({ onValidityChange, onChange }) {
   const [dia, setDia] = useState("01");
   const [mes, setMes] = useState(1);
   const [anio, setAnio] = useState(2000);
 
+  const anioActual = new Date().getFullYear();
+  const anioMinimo = 1940;
+
   // Cantidad correcta de días según mes y año
   const diasDelMes = new Date(anio, mes, 0).getDate();
 
-  // Si cambia el mes y el día deja de existir
-  const diaSeleccionado = Math.min(Number(dia), diasDelMes);
+  // Ajustar el día si no existe en el mes seleccionado
+  const diaSeleccionado = Math.min(
+    Number(dia),
+    diasDelMes
+  );
+
+  useEffect(() => {
+    if (Number(dia) > diasDelMes) {
+      setDia(String(diasDelMes).padStart(2, "0"));
+    }
+  }, [dia, diasDelMes]);
 
   // Calcular edad real
   const calcularEdad = () => {
@@ -34,12 +47,27 @@ function BirthDate({ onValidityChange }) {
   };
 
   const edad = calcularEdad();
-  const edadValida = edad >= 18;
+
+  const edadValida =
+    edad >= 18 &&
+    anio >= anioMinimo &&
+    anio <= anioActual;
+
+  // Formato requerido por el backend: AAAA-MM-DD
+  const fechaNacimiento =
+    `${anio}-${String(mes).padStart(2, "0")}-${String(
+      diaSeleccionado
+    ).padStart(2, "0")}`;
+
+  // Enviar resultado de la validación
   useEffect(() => {
-  if (onValidityChange) {
-    onValidityChange(edadValida);
-  }
-}, [edadValida, onValidityChange]);
+    onValidityChange?.(edadValida);
+  }, [edadValida, onValidityChange]);
+
+  // Enviar fecha al formulario principal
+  useEffect(() => {
+    onChange?.(fechaNacimiento);
+  }, [fechaNacimiento, onChange]);
 
   const meses = [
     "Enero",
@@ -83,7 +111,9 @@ function BirthDate({ onValidityChange }) {
             fontWeight: "bold",
           }}
         >
-          {edadValida ? "Edad válida ✓" : "Menor de 18 años"}
+          {edadValida
+            ? "Edad válida ✓"
+            : "Edad no válida"}
         </Typography>
       </Box>
 
@@ -97,6 +127,7 @@ function BirthDate({ onValidityChange }) {
         <Select
           value={String(diaSeleccionado).padStart(2, "0")}
           onChange={(event) => setDia(event.target.value)}
+          inputProps={{ "aria-label": "Día de nacimiento" }}
           sx={{
             width: "90px",
             height: "50px",
@@ -118,7 +149,10 @@ function BirthDate({ onValidityChange }) {
         {/* Mes */}
         <Select
           value={mes}
-          onChange={(event) => setMes(Number(event.target.value))}
+          onChange={(event) =>
+            setMes(Number(event.target.value))
+          }
+          inputProps={{ "aria-label": "Mes de nacimiento" }}
           sx={{
             flex: 1,
             height: "50px",
@@ -136,7 +170,10 @@ function BirthDate({ onValidityChange }) {
         {/* Año */}
         <Select
           value={anio}
-          onChange={(event) => setAnio(Number(event.target.value))}
+          onChange={(event) =>
+            setAnio(Number(event.target.value))
+          }
+          inputProps={{ "aria-label": "Año de nacimiento" }}
           sx={{
             width: "110px",
             height: "50px",
@@ -144,15 +181,18 @@ function BirthDate({ onValidityChange }) {
             borderRadius: "8px",
           }}
         >
-          {Array.from({ length: 100 }, (_, i) => {
-            const year = new Date().getFullYear() - i;
+          {Array.from(
+            { length: anioActual - anioMinimo + 1 },
+            (_, i) => {
+              const year = anioActual - i;
 
-            return (
-              <MenuItem key={year} value={year}>
-                {year}
-              </MenuItem>
-            );
-          })}
+              return (
+                <MenuItem key={year} value={year}>
+                  {year}
+                </MenuItem>
+              );
+            }
+          )}
         </Select>
       </Box>
 

@@ -1,3 +1,4 @@
+
 import { useEffect, useState } from "react";
 import Box from "@mui/material/Box";
 import TextField from "@mui/material/TextField";
@@ -8,29 +9,42 @@ import InputAdornment from "@mui/material/InputAdornment";
 import Visibility from "@mui/icons-material/Visibility";
 import VisibilityOff from "@mui/icons-material/VisibilityOff";
 
-function PasswordFields({ onValidityChange }) {
+function PasswordFields({ onValidityChange, onChange }) {
   const [password, setPassword] = useState("");
   const [confirmarPassword, setConfirmarPassword] = useState("");
 
   const [mostrarPassword, setMostrarPassword] = useState(false);
   const [mostrarConfirmar, setMostrarConfirmar] = useState(false);
 
-  // Mínimo 8 caracteres, al menos una letra y un número
+  // Longitud en bytes para BCrypt
+  const longitudBytes = new TextEncoder().encode(password).length;
+
+  // Validar contraseña
   const passwordValida =
     password.length >= 8 &&
     /[A-Za-z]/.test(password) &&
-    /\d/.test(password);
+    /\d/.test(password) &&
+    longitudBytes <= 72;
 
+  // Verificar que ambas contraseñas coincidan
   const coinciden =
     confirmarPassword.length > 0 &&
     password === confirmarPassword;
-    const passwordsValidas = passwordValida && coinciden;
 
-useEffect(() => {
-  if (onValidityChange) {
-    onValidityChange(passwordsValidas);
-  }
-}, [passwordsValidas, onValidityChange]);
+  const passwordsValidas = passwordValida && coinciden;
+
+  // Enviar resultado de la validación
+  useEffect(() => {
+    onValidityChange?.(passwordsValidas);
+  }, [passwordsValidas, onValidityChange]);
+
+  // Enviar contraseñas al formulario principal
+  useEffect(() => {
+    onChange?.({
+      clave: password,
+      confirmarClave: confirmarPassword,
+    });
+  }, [password, confirmarPassword, onChange]);
 
   return (
     <Box
@@ -81,11 +95,16 @@ useEffect(() => {
           onChange={(event) => setPassword(event.target.value)}
           fullWidth
           variant="outlined"
+          autoComplete="new-password"
           slotProps={{
+            htmlInput: {
+              "aria-label": "Contraseña",
+            },
             input: {
               endAdornment: (
                 <InputAdornment position="end">
                   <IconButton
+                    type="button"
                     onClick={() =>
                       setMostrarPassword(!mostrarPassword)
                     }
@@ -129,12 +148,14 @@ useEffect(() => {
 
         <Typography
           sx={{
-            color: "#808080",
+            color: longitudBytes > 72 ? "#FF0000" : "#808080",
             fontSize: "12px",
             marginTop: "5px",
           }}
         >
-          Mínimo 8 caracteres, una letra y un número
+          {longitudBytes > 72
+            ? "La contraseña supera la longitud máxima permitida"
+            : "Mínimo 8 caracteres, una letra y un número"}
         </Typography>
       </Box>
 
@@ -181,11 +202,16 @@ useEffect(() => {
           }
           fullWidth
           variant="outlined"
+          autoComplete="new-password"
           slotProps={{
+            htmlInput: {
+              "aria-label": "Confirmar contraseña",
+            },
             input: {
               endAdornment: (
                 <InputAdornment position="end">
                   <IconButton
+                    type="button"
                     onClick={() =>
                       setMostrarConfirmar(!mostrarConfirmar)
                     }

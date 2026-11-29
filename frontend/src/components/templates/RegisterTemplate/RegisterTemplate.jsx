@@ -48,10 +48,7 @@ function RegisterTemplate() {
           }}
         >
           <Button
-            onClick={() => {
-            setTipoUsuario("cliente");
-            console.log("[Registro] Tipo de usuario seleccionado: Cliente");
-}}
+            onClick={() => setTipoUsuario("cliente")}
             variant={
               tipoUsuario === "cliente"
                 ? "contained"
@@ -89,10 +86,7 @@ function RegisterTemplate() {
           </Button>
 
           <Button
-            onClick={() => {
-            setTipoUsuario("emprendedor");
-            console.log("[Registro] Tipo de usuario seleccionado: Emprendedor");
-}}
+            onClick={() => setTipoUsuario("emprendedor")}
             variant={
               tipoUsuario === "emprendedor"
                 ? "contained"
