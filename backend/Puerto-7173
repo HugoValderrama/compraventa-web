@@ -1,7 +1,6 @@
-Comandos útiles
+// COMANDOS ÚTILES
 
--Actualización BD:
-    1
-        dotnet ef dbcontext scaffold "Name=ConnectionStrings:DefaultConnection" Npgsql.EntityFrameworkCore.PostgreSQL -o Models --context-dir Data -c AppDbContext --context-namespace LaguitoLibre.API.Data --no-pluralize --no-onconfiguring --force
-    2
-        dotnet build
+// Actualización de BD:
+dotnet ef dbcontext scaffold "Name=ConnectionStrings:DefaultConnection" Npgsql.EntityFrameworkCore.PostgreSQL -o Models --context-dir Data -c AppDbContext --context-namespace LaguitoLibre.API.Data --no-pluralize --no-onconfiguring --force
+
+dotnet build
