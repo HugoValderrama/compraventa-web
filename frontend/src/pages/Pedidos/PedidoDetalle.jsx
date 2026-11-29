@@ -23,9 +23,9 @@ import {
 import TopNavBar from '../../components/organisms/TopNavBar'
 import EstadoChip from '../../components/atoms/EstadoChip'
 import PasosPedido from '../../components/molecules/PasosPedido'
+import { apiFetch } from '../../services/api'
 import {
   ESTADOS_PEDIDO,
-  TRANSPORTISTAS,
   comenzarPreparacion,
   marcarEnviado,
   obtenerPedido,
@@ -76,6 +76,26 @@ export default function PedidoDetalle({ id }) {
   const [aviso, setAviso] = useState(null)
   const [dialogo, setDialogo] = useState(false)
   const [cancelacion, setCancelacion] = useState(false)
+  const [transportistas, setTransportistas] = useState([])
+  const [cargandoTransportistas, setCargandoTransportistas] = useState(true)
+
+  useEffect(() => {
+    let activo = true
+    apiFetch('/empresas-transporte')
+        .then((datos) => {
+          if (activo) setTransportistas(Array.isArray(datos) ? datos : [])
+        })
+        .catch((err) => {
+          console.error('Error al cargar transportistas:', err)
+        })
+        .finally(() => {
+          if (activo) setCargandoTransportistas(false)
+        })
+
+    return () => {
+      activo = false
+    }
+  }, [])
 
   useEffect(() => {
     let activo = true
@@ -354,27 +374,27 @@ export default function PedidoDetalle({ id }) {
 
             <Stack component="form" noValidate onSubmit={enviar} spacing={2}>
               <TextField
-                select
-                label="Transportista"
-                required
-                fullWidth
-                value={transportista}
-                onChange={cambiar('transportista')}
-                error={Boolean(errores.transportista)}
-                helperText={errores.transportista}
-                disabled={bloqueado || procesando}
-                slotProps={{
-                  select: { displayEmpty: true },
-                  inputLabel: { shrink: true },
-                }}
+                  select
+                  label="Transportista"
+                  required
+                  fullWidth
+                  value={transportista}
+                  onChange={cambiar('transportista')}
+                  error={Boolean(errores.transportista)}
+                  helperText={errores.transportista}
+                  disabled={bloqueado || procesando || cargandoTransportistas}
+                  slotProps={{
+                    select: { displayEmpty: true },
+                    inputLabel: { shrink: true },
+                  }}
               >
                 <MenuItem value="" disabled>
-                  Selecciona un transportista
+                  {cargandoTransportistas ? 'Cargando transportistas...' : 'Selecciona un transportista'}
                 </MenuItem>
-                {TRANSPORTISTAS.map((t) => (
-                  <MenuItem key={t} value={t}>
-                    {t}
-                  </MenuItem>
+                {transportistas.map((t) => (
+                    <MenuItem key={t.rut} value={t.rut}>
+                      {t.razonSocial}
+                    </MenuItem>
                 ))}
               </TextField>
 
@@ -406,13 +426,12 @@ export default function PedidoDetalle({ id }) {
             </Stack>
 
             <Button
-              variant="outlined"
-              sx={{ alignSelf: 'flex-start' }}
-              onClick={() => setAviso({ tipo: 'info', mensaje: 'Próximamente' })}
-              onClick={() => {
-                console.log('[Pedidos] Contactar cliente (pendiente):', { pedidoId: pedido.id })
-                setAviso({ tipo: 'info', mensaje: 'Próximamente' })
-              }}
+                variant="outlined"
+                sx={{ alignSelf: 'flex-start' }}
+                onClick={() => {
+                  console.log('[Pedidos] Contactar cliente (pendiente):', { pedidoId: pedido.id })
+                  setAviso({ tipo: 'info', mensaje: 'Próximamente' })
+                }}
             >
               Contactar a {nombreCorto}
             </Button>

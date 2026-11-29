@@ -230,6 +230,7 @@ public static List<string> ValidarRegistroEmpresa(
     string razonSocial = (request.RazonSocial ?? "").Trim();
     string giro = (request.Giro ?? "").Trim();
     string paginaWeb = (request.PaginaWeb ?? "").Trim();
+    string direccionLocal = (request.DireccionLocal ?? "").Trim();
 
     // Validar RUT
     if (!RunValidator.EsValido(rut))
@@ -260,9 +261,9 @@ public static List<string> ValidarRegistroEmpresa(
     // Validar página web (opcional)
     if (!string.IsNullOrEmpty(paginaWeb))
     {
-        if (paginaWeb.Length > 30)
+        if (paginaWeb.Length > 100)
         {
-            errores.Add("La página web no puede superar los 30 caracteres.");
+            errores.Add("La página web no puede superar los 100 caracteres.");
         }
         else if (!Regex.IsMatch(
             paginaWeb,
@@ -272,10 +273,15 @@ public static List<string> ValidarRegistroEmpresa(
         }
     }
 
-    // Validar dirección del local (opcional)
-    if (request.DireccionLocalId.HasValue && request.DireccionLocalId.Value <= 0)
+    // La dirección es una relación. El ID es opcional y el texto se conserva
+    // para identificar una dirección ya registrada por el usuario.
+    if (request.DireccionLocalId is <= 0)
     {
-        errores.Add("La dirección del local seleccionada no es válida.");
+        errores.Add("El ID de la dirección debe ser mayor que cero.");
+    }
+    if (direccionLocal.Length > 500)
+    {
+        errores.Add("La dirección del local no puede superar los 500 caracteres.");
     }
 
     return errores;
@@ -290,6 +296,7 @@ public static List<string> ValidarActualizacionEmpresa(
         RazonSocial = request.RazonSocial,
         Giro = request.Giro,
         PaginaWeb = request.PaginaWeb,
+        DireccionLocal = request.DireccionLocal,
         DireccionLocalId = request.DireccionLocalId
     });
 }
