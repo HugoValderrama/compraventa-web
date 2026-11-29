@@ -1,5 +1,7 @@
+import { apiFetch } from '../services/api'; // ajusta la ruta si tu api.js está en otra carpeta
 import { normalizarProducto } from '../utils/productos';
 import { hoyISO } from '../utils/formatos';
+
 
 const RETARDO_MS = 500;
 const esperar = (ms = RETARDO_MS) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -193,48 +195,85 @@ export const listarPreguntasMock = () =>
     lista.map((pregunta) => ({ ...pregunta, productoId }))
   );
 
-// TODO: conectar API
+// ---------------------------------------------------------------------------
+// Conectado a la API
+// ---------------------------------------------------------------------------
+
+// Backend -> frontend: casi igual, solo se normaliza. La "tienda" aún no la entrega el backend.
+const desdeApi = (p) => ({ ...normalizarProducto(p), tienda: null });
+
+// Frontend -> backend.
+function aCuerpo(data) {
+  const cuerpo = { ...data };
+  delete cuerpo.emprendedorId; // el dueño sale del token, no del cuerpo
+
+  // La API espera el id de la variante como TEXTO (las variantes nuevas llevan un id inventado y se crean).
+  cuerpo.variantes = data.variantes.map((v) => ({ ...v, id: String(v.id) }));
+
+  // Solo URLs reales: las "blob:" de fotos recién elegidas no sirven fuera del navegador.
+  cuerpo.fotos = (data.fotos ?? []).filter((u) => u && !u.startsWith('blob:') && u.length <= 2000);
+
+  // Sin características vacías.
+  cuerpo.caracteristicas = Object.fromEntries(
+    Object.entries(data.caracteristicas ?? {}).filter(([, valor]) => valor)
+  );
+  return cuerpo;
+}
+
 // GET /api/categories
-export async function getCategories() {
-  await esperar(200);
-  return CATEGORIAS.map((c) => ({ ...c }));
-}
+export const getCategories = () => apiFetch('/categories');
 
-// TODO: conectar API
-// GET /api/products   (con ?emprendedorId= para "Mis productos")
+// GET /api/me/products  ("Mis productos").
+// Sin emprendedorId (catálogo de clientes) sigue el mock: aún no hay endpoint público.
 export async function getProducts({ emprendedorId } = {}) {
-  await esperar();
-  return productosMock
-    .filter((p) => emprendedorId === undefined || p.emprendedorId === emprendedorId)
-    .map(copia);
+  if (emprendedorId === undefined) {
+    await esperar();
+    return productosMock.map(copia);
+  }
+  const lista = await apiFetch('/me/products');
+  return lista.map(desdeApi);
 }
 
-// TODO: conectar API
 // GET /api/products/:id
 export async function getProduct(id) {
-  await esperar();
-  const producto = productosMock.find((p) => p.id === id);
-  if (!producto) throw Object.assign(new Error('Producto no encontrado.'), { codigo: 404 });
-  return copia(producto);
+  return desdeApi(await apiFetch(`/products/${id}`));
 }
 
-// TODO: conectar API
-// GET /api/products/:id/related
-export async function getRelatedProducts(id) {
-  await esperar();
-  const base = productosMock.find((p) => p.id === id);
-  if (!base) return [];
-  return productosMock
-    .filter((p) => p.id !== id && p.activo && p.categoria === base.categoria)
-    .slice(0, 4)
-    .map(copia);
+// POST /api/products
+export async function createProduct(data) {
+  const creado = await apiFetch('/products', { method: 'POST', body: JSON.stringify(aCuerpo(data)) });
+  return desdeApi(creado);
 }
 
-// TODO: conectar API
-// GET /api/products/:id/questions
-export async function getQuestions(id) {
-  await esperar();
-  return (PREGUNTAS[id] ?? []).map((q) => ({ ...q }));
+// PUT /api/products/:id
+export async function updateProduct(id, data) {
+  const editado = await apiFetch(`/products/${id}`, { method: 'PUT', body: JSON.stringify(aCuerpo(data)) });
+  return desdeApi(editado);
+}
+
+// DELETE /api/products/:id   (409 si el producto tiene ventas, devoluciones o reseñas)
+export async function deleteProduct(id) {
+  await apiFetch(`/products/${id}`, { method: 'DELETE' });
+  return { ok: true };
+}
+
+// ---------------------------------------------------------------------------
+// Sin endpoint todavía
+// ---------------------------------------------------------------------------
+
+// TODO: conectar API  (GET /api/products/:id/related)
+export async function getRelatedProducts() {
+  return [];
+}
+
+// TODO: conectar API  (GET /api/products/:id/questions)
+export async function getQuestions() {
+  return [];
+}
+
+// TODO: conectar API  (GET /api/products/:id/reviews)
+export async function getReviews() {
+  return [];
 }
 
 // TODO: conectar API
@@ -249,55 +288,10 @@ export async function createQuestion(id, texto) {
   return { ...nueva };
 }
 
-// TODO: conectar API
-// GET /api/products/:id/reviews
-export async function getReviews(id) {
-  await esperar();
-  return (RESENAS[id] ?? []).map((r) => ({ ...r }));
-}
-
-// TODO: conectar API
-// POST /api/wishlist
+// TODO: conectar API  (POST /api/wishlist)
 export async function addToWishlist(productId) {
   await esperar(300);
   if (!productosMock.some((p) => p.id === productId)) throw new Error('El producto ya no existe.');
   if (!deseosMock.includes(productId)) deseosMock.push(productId);
-  return { ok: true };
-}
-
-// TODO: conectar API
-// POST /api/products
-// En el backend el emprendedorId sale del usuario en sesión, no del cuerpo.
-// Las fotos llegan como URLs locales (URL.createObjectURL); el backend real
-// debe recibir los archivos (multipart) y devolver las URLs definitivas.
-export async function createProduct(data) {
-  await esperar();
-  const nuevo = normalizarProducto({ ...structuredClone(data), id: crypto.randomUUID() });
-  productosMock = [nuevo, ...productosMock];
-  return copia(nuevo);
-}
-
-// TODO: conectar API
-// PUT /api/products/:id
-export async function updateProduct(id, data) {
-  await esperar();
-  const actual = productosMock.find((p) => p.id === id);
-  if (!actual) throw new Error('El producto ya no existe.');
-  const actualizado = normalizarProducto({
-    ...actual,
-    ...structuredClone(data),
-    id,
-    emprendedorId: actual.emprendedorId,
-  });
-  productosMock = productosMock.map((p) => (p.id === id ? actualizado : p));
-  return copia(actualizado);
-}
-
-// TODO: conectar API
-// DELETE /api/products/:id
-export async function deleteProduct(id) {
-  await esperar();
-  if (!productosMock.some((p) => p.id === id)) throw new Error('El producto ya no existe.');
-  productosMock = productosMock.filter((p) => p.id !== id);
   return { ok: true };
 }

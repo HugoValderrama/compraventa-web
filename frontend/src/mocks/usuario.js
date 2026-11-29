@@ -56,11 +56,12 @@ function exigirSesion() {
   const usuario = normalizarUsuario(guardada?.usuario);
   if (!usuario) throw Object.assign(new Error('No hay una sesión activa.'), { codigo: 401 });
   const modo = usuario.roles.includes(guardada.modo) ? guardada.modo : usuario.roles[0];
-  return { roles: usuario.roles, modo };
+  return { id: usuario.id, roles: usuario.roles, modo };
 }
 
 const publico = ({ password, empresa, ...resto }, sesion) => ({
   ...resto,
+  id: sesion.id, // el RUN de la sesión (el mismo que usa el token)
   roles: sesion.roles,
   modo: sesion.modo,
   correos: [...resto.correos],

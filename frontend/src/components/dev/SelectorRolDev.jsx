@@ -39,7 +39,7 @@ export default function SelectorRolDev() {
     if (roles) {
       escribirAlmacen(
         CLAVE_SESION,
-        JSON.stringify({ usuario: { id: 1, nombre: 'Juan Pérez', roles }, modo: roles[0] })
+        JSON.stringify({ usuario: { id: '11111111-1', nombre: 'Juan Pérez', roles }, modo: roles[0] })
       );
     } else {
       borrarAlmacen(CLAVE_SESION);
