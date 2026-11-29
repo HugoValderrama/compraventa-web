@@ -2,13 +2,13 @@ using System.Security.Claims;
 
 namespace LaguitoLibre.API.Features;
 
-// Nombres de rol tal como los entrega el login (claim de rol del JWT).
-// Si tu compañero usa otros textos, se cambian solo aquí.
+// Nombres de rol tal como los entrega AuthController (claim ClaimTypes.Role del JWT).
+// La comparación de roles distingue mayúsculas: deben ser idénticos al token.
 public static class Roles
 {
-    public const string Cliente = "cliente";
-    public const string Emprendedor = "emprendedor";
-    public const string Admin = "administrador";
+    public const string Cliente = "Cliente";
+    public const string Emprendedor = "Emprendedor";
+    public const string Admin = "Administrador";
 }
 
 public static class UsuarioActual

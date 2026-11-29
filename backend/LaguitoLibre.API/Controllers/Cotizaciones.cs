@@ -145,6 +145,7 @@ public class CotizacionesController(AppDbContext db, IConfiguration config) : Co
             .ToList();
 
         var nuevas = new List<Cotizacion>();
+        var totales = new Dictionary<Cotizacion, int>();
         foreach (var emprendedor in emprendedores)
         {
             // Validez provisoria: el emprendedor debe responder antes de esa fecha.
@@ -186,11 +187,18 @@ public class CotizacionesController(AppDbContext db, IConfiguration config) : Co
             if (total > int.MaxValue)
                 return BadRequest(new { error = "El total supera el límite permitido." });
 
-            cotizacion.Precio = (int)total;
+            // Se inserta en 0 porque el trigger trg_aplicar_precio_oferta suma al Precio
+            // cada ítem insertado; si ya viniera el total, quedaría duplicado.
+            cotizacion.Precio = 0;
+            totales[cotizacion] = (int)total;
             nuevas.Add(cotizacion);
         }
 
         db.Cotizacion.AddRange(nuevas);
+        await db.SaveChangesAsync(ct);
+
+        // Se fija el total con los precios realmente guardados en cada ítem.
+        foreach (var c in nuevas) c.Precio = totales[c];
         await db.SaveChangesAsync(ct);
 
         var ids = nuevas.Select(c => c.Idcotizacion).ToList();

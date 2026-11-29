@@ -243,6 +243,17 @@ public class DevolucionesAdminController(AppDbContext db) : ControllerBase
         }
 
         devolucion.Estado = EstadosDevolucion.Aprobada;
+
+        // El trigger trg_aumentar_stock solo corre al insertar en Devuelve (cuando aún está
+        // Pendiente), así que el stock se repone aquí, igual que él: primer inventario del producto.
+        var productoId = devolucion.Devuelve.First().ProductoId;
+        var inventario = await db.Contiene
+            .Where(c => c.ProductoId == productoId)
+            .OrderBy(c => c.Idcontiene)
+            .FirstOrDefaultAsync(ct);
+        if (inventario is not null)
+            inventario.Stock += devolucion.Cantidad;
+
         await db.SaveChangesAsync(ct);
 
         return devolucion.ADto();
