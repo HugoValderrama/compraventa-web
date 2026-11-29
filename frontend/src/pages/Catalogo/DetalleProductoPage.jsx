@@ -4,6 +4,7 @@ import {
   Alert, Box, Button, Chip, CircularProgress, Container, Divider, Paper, Rating,
   Snackbar, Stack, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, Typography,
 } from '@mui/material'
+import ComunidadPublicacion from '../../components/organisms/ComunidadPublicacion'
 import TopNavBar from '../../components/organisms/TopNavBar'
 import { pesos, recordarProductosConsultados } from './catalogo.js'
 import { caracteristicasProducto, consultarDetalleProducto, fechaProducto, leerIdProducto, regresoAlCatalogo } from './detalleProducto.js'
@@ -145,7 +146,7 @@ export default function DetalleProductoPage() {
                       {producto.categorias.length ? producto.categorias.map((categoria) => <Chip key={categoria.id} label={categoria.nombre} size="small" />) : <Typography variant="caption" color="text.secondary">Sin categoría</Typography>}
                     </Stack>
                     <Typography id="nombre-producto" component="h1" variant="h4" sx={{ fontWeight: 700 }}>{producto.nombre}</Typography>
-                    {producto.vendedor && <Typography color="text.secondary">Por {producto.vendedor}</Typography>}
+                    {producto.emprendedorId && <Button component={RouterLink} to={`/tiendas/${encodeURIComponent(producto.emprendedorId)}`} sx={{ alignSelf: 'flex-start', textTransform: 'none' }}>Ver tienda: {producto.vendedor || producto.tiendaNombre}</Button>}
                     {producto.calificacion === null ? <Typography color="text.secondary">Sin calificaciones</Typography> : (
                       <Stack direction="row" sx={{ gap: 1, alignItems: 'center', flexWrap: 'wrap' }}>
                         <Rating readOnly value={producto.calificacion} precision={0.5} getLabelText={(valor) => valor + ' de 5 estrellas'} />
@@ -175,6 +176,7 @@ export default function DetalleProductoPage() {
               </Paper>
               <Caracteristicas datos={detalle.caracteristicas} />
               <Variantes variantes={detalle.variantes} />
+              <ComunidadPublicacion key={id} tipo="producto" publicacionId={Number(id)} emprendedorId={producto.emprendedorId} onResena={() => setIntento(n => n + 1)} />
               <ProductosRelacionados key={producto.id} productoId={producto.id} volverA={volverA} />
             </Stack>
           )}

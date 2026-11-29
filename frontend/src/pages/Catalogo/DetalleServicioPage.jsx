@@ -1,6 +1,7 @@
 import * as React from 'react'
 import { Link as RouterLink, useLocation, useParams } from 'react-router-dom'
 import { Alert, Box, Button, Chip, CircularProgress, Container, Divider, Paper, Rating, Stack, Typography } from '@mui/material'
+import ComunidadPublicacion from '../../components/organisms/ComunidadPublicacion'
 import TopNavBar from '../../components/organisms/TopNavBar'
 import { pesos } from './catalogo.js'
 import { caracteristicasProducto as filasCaracteristicas, fechaProducto as fechaRegistro, regresoAlCatalogo } from './detalleProducto.js'
@@ -76,7 +77,7 @@ export default function DetalleServicioPage() {
                   <Stack spacing={2} sx={{ minWidth: 0, overflowWrap: 'anywhere' }}>
                     <Typography variant="caption" sx={{ color: '#1F66AE', fontWeight: 700 }}>{servicio.categorias.map((c) => c.nombre).join(' · ') || 'Sin categoría'}</Typography>
                     <Typography id="nombre-servicio" component="h1" variant="h4" sx={{ fontWeight: 700 }}>{servicio.nombre}</Typography>
-                    {servicio.tiendaNombre && <Typography color="text.secondary">Por {servicio.tiendaNombre}</Typography>}
+                    {servicio.tiendaNombre && <Button component={RouterLink} to={`/tiendas/${encodeURIComponent(servicio.emprendedorId)}`} sx={{ alignSelf: 'flex-start', textTransform: 'none' }}>Ver tienda: {servicio.tiendaNombre}</Button>}
                     {servicio.calificacion === null ? <Typography color="text.secondary">Sin calificaciones</Typography> : <Stack direction="row" sx={{ gap: 1, flexWrap: 'wrap', alignItems: 'center' }}>
                       <Rating readOnly value={servicio.calificacion} precision={0.5} getLabelText={(valor) => valor + ' de 5 estrellas'} />
                       <Typography>{servicio.calificacion.toLocaleString('es-CL', { minimumFractionDigits: 1, maximumFractionDigits: 2 })} / 5 · {servicio.totalResenas} {servicio.totalResenas === 1 ? 'reseña' : 'reseñas'}</Typography>
@@ -95,6 +96,7 @@ export default function DetalleServicioPage() {
                 <Typography id="comunas-servicio" component="h2" variant="h6" sx={{ mb: 2, fontWeight: 700 }}>Comunas de atención</Typography>
                 {servicio.comunas.length ? <Stack direction="row" sx={{ gap: 1, flexWrap: 'wrap' }}>{servicio.comunas.map((c) => <Chip key={c.id} label={c.nombre} sx={{ maxWidth: '100%' }} />)}</Stack> : <Typography color="text.secondary">Sin comunas de atención registradas.</Typography>}
               </Paper>
+              <ComunidadPublicacion key={id} tipo="servicio" publicacionId={Number(id)} emprendedorId={servicio.emprendedorId} onResena={() => setIntento(n => n + 1)} />
               <CaracteristicasServicio datos={detalle.caracteristicas} />
             </Stack>
           )}
