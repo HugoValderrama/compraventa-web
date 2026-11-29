@@ -15,13 +15,23 @@ public partial class Venta
 
     public int Totalconiva { get; set; }
 
+    public string Estadopago { get; set; } = null!;
+
+    public DateTime Fechaventa { get; set; }
+
+    public string? Descripcion { get; set; }
+
     public int MetodopagoId { get; set; }
 
-    public string? Estadopago { get; set; }
+    public string ClienteId { get; set; } = null!;
 
-    public DateTime? Fechaventa { get; set; }
+    public string EmprendedorId { get; set; } = null!;
 
     public virtual ICollection<Adquiere> Adquiere { get; set; } = new List<Adquiere>();
+
+    public virtual Calificaemprendedor? Calificaemprendedor { get; set; }
+
+    public virtual Cliente Cliente { get; set; } = null!;
 
     public virtual ICollection<Compra> Compra { get; set; } = new List<Compra>();
 
@@ -29,13 +39,13 @@ public partial class Venta
 
     public virtual ICollection<Devuelve> Devuelve { get; set; } = new List<Devuelve>();
 
-    public virtual ICollection<Evalua> Evalua { get; set; } = new List<Evalua>();
+    public virtual Emprendedor Emprendedor { get; set; } = null!;
 
-    public virtual ICollection<Interactua> Interactua { get; set; } = new List<Interactua>();
+    public virtual ICollection<Mensaje> Mensaje { get; set; } = new List<Mensaje>();
 
     public virtual Metodopago Metodopago { get; set; } = null!;
 
     public virtual ICollection<Produce> Produce { get; set; } = new List<Produce>();
 
-    public virtual ICollection<Despacho> Despacho { get; set; } = new List<Despacho>();
+    public virtual Requiere? Requiere { get; set; }
 }

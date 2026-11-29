@@ -7,9 +7,9 @@ public partial class Oferta
 {
     public int Idoferta { get; set; }
 
-    public DateOnly Fechainicio { get; set; }
+    public DateTime Fechainicio { get; set; }
 
-    public DateOnly Fechafin { get; set; }
+    public DateTime Fechafin { get; set; }
 
     public virtual ICollection<Descuenta> Descuenta { get; set; } = new List<Descuenta>();
 

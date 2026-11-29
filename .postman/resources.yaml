@@ -1,0 +1,10 @@
+# Use this workspace to collaborate
+workspace:
+  id: 6acedb90-9292-4d27-8598-eb92532b24e4
+
+localResources:
+  specs:
+    - ../postman/specs/LaguitoLibre.API | v1/index.json
+resourceNameMappings:
+  specs:
+    - ../postman/specs/LaguitoLibre.API | v1/index.json: LaguitoLibre.API | v1

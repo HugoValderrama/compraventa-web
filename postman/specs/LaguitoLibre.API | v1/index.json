@@ -1,0 +1,144 @@
+{
+  "openapi": "3.1.1",
+  "info": {
+    "title": "LaguitoLibre.API | v1",
+    "version": "1.0.0"
+  },
+  "servers": [
+    {
+      "url": "http://localhost:7173/"
+    }
+  ],
+  "paths": {
+    "/api/Auth/register": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegistroRequest"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegistroRequest"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegistroRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/Auth/login": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoginRequest"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoginRequest"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoginRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "LoginRequest": {
+        "required": [
+          "run",
+          "clave"
+        ],
+        "type": "object",
+        "properties": {
+          "run": {
+            "type": "string"
+          },
+          "clave": {
+            "type": "string"
+          }
+        }
+      },
+      "RegistroRequest": {
+        "required": [
+          "run",
+          "nombre1",
+          "nombre2",
+          "apellido1",
+          "apellido2",
+          "clave",
+          "fechanac"
+        ],
+        "type": "object",
+        "properties": {
+          "run": {
+            "type": "string"
+          },
+          "nombre1": {
+            "type": "string"
+          },
+          "nombre2": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "apellido1": {
+            "type": "string"
+          },
+          "apellido2": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "clave": {
+            "type": "string"
+          },
+          "fechanac": {
+            "type": "string",
+            "format": "date"
+          }
+        }
+      }
+    }
+  },
+  "tags": [
+    {
+      "name": "Auth"
+    }
+  ]
+}

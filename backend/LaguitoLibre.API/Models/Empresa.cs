@@ -13,9 +13,15 @@ public partial class Empresa
 
     public string? Paginaweb { get; set; }
 
-    public string? Direccionlocal { get; set; }
+    public int? DireccionlocalId { get; set; }
+
+    public virtual ICollection<Correoempresa> Correoempresa { get; set; } = new List<Correoempresa>();
+
+    public virtual Direccion? Direccionlocal { get; set; }
 
     public virtual ICollection<Emprendedor> Emprendedor { get; set; } = new List<Emprendedor>();
+
+    public virtual ICollection<Telefonoempresa> Telefonoempresa { get; set; } = new List<Telefonoempresa>();
 
     public virtual ICollection<Empresatransporte> Empresatransporte { get; set; } = new List<Empresatransporte>();
 }

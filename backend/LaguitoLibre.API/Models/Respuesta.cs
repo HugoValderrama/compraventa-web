@@ -13,7 +13,5 @@ public partial class Respuesta
 
     public DateTime Fecha { get; set; }
 
-    public virtual ICollection<Contesta> Contesta { get; set; } = new List<Contesta>();
-
-    public virtual ICollection<Responde> Responde { get; set; } = new List<Responde>();
+    public virtual Contesta? Contesta { get; set; }
 }

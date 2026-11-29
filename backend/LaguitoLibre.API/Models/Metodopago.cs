@@ -13,5 +13,7 @@ public partial class Metodopago
 
     public int? Ultimosdigitos { get; set; }
 
+    public string? Codigotransferencia { get; set; }
+
     public virtual ICollection<Venta> Venta { get; set; } = new List<Venta>();
 }

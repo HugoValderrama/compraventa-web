@@ -9,5 +9,7 @@ public partial class Inventario
 
     public string Nombre { get; set; } = null!;
 
+    public virtual ICollection<Carrito> Carrito { get; set; } = new List<Carrito>();
+
     public virtual ICollection<Contiene> Contiene { get; set; } = new List<Contiene>();
 }

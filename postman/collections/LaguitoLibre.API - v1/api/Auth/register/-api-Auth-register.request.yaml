@@ -1,0 +1,65 @@
+$kind: http-request
+name: /api/Auth/register
+description: ""
+url: "{{baseUrl}}/api/Auth/register"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "run": "string",
+      "nombre1": "string",
+      "nombre2": "string",
+      "apellido1": "string",
+      "apellido2": null,
+      "clave": "string",
+      "fechanac": "1983-11-21"
+    }
+  $type: |-
+    {
+      "type": "object",
+      "properties": {
+        "run": {
+          "type": "string"
+        },
+        "nombre1": {
+          "type": "string"
+        },
+        "nombre2": {
+          "type": [
+            "null",
+            "string"
+          ]
+        },
+        "apellido1": {
+          "type": "string"
+        },
+        "apellido2": {
+          "type": [
+            "null",
+            "string"
+          ]
+        },
+        "clave": {
+          "type": "string"
+        },
+        "fechanac": {
+          "type": "string",
+          "format": "date"
+        }
+      },
+      "required": [
+        "run",
+        "nombre1",
+        "nombre2",
+        "apellido1",
+        "apellido2",
+        "clave",
+        "fechanac"
+      ]
+    }
+settings: {}
+examples: ./.resources/-api-Auth-register.resources/examples
+order: 1000

@@ -22,8 +22,10 @@ obj/
 
 # Secretos y configuración local (cada quien tiene la suya)
 .env
-appsettings.Development.json
 appsettings.json
+appsettings.*.json
+!appsettings.Example.json
+.env.*
 
 # Editores y sistema
 .vscode/*

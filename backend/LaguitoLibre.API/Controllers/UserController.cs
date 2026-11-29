@@ -68,7 +68,6 @@ public class UsersController : ControllerBase
                 razonSocial = usuario.Emprendedor.Empresa?.Razonsocial ?? "", // Ajusta si el campo se llama distinto en Empresa.cs
                 rut = usuario.Emprendedor.EmpresaId ?? "",
                 giro = "",
-                paginaWeb = usuario.Emprendedor.Paginaweb ?? "",
                 direccionLocal = ""
             };
         }

@@ -9,9 +9,11 @@ public partial class Devolucion
 
     public string Motivo { get; set; } = null!;
 
-    public bool? Estado { get; set; }
+    public string Estado { get; set; } = null!;
 
     public int Montoreembolso { get; set; }
+
+    public int Cantidad { get; set; }
 
     public virtual ICollection<Devuelve> Devuelve { get; set; } = new List<Devuelve>();
 }

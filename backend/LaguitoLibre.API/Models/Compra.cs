@@ -5,21 +5,23 @@ namespace LaguitoLibre.API.Models;
 
 public partial class Compra
 {
+    public int Idcompra { get; set; }
+
     public int VentaId { get; set; }
 
     public int ProductoId { get; set; }
 
-    public string ClienteId { get; set; } = null!;
+    public int? VarianteId { get; set; }
 
-    public DateTime Fecha { get; set; }
+    public int Preciounitario { get; set; }
 
     public int Cantidad { get; set; }
 
     public string? Nota { get; set; }
 
-    public virtual Cliente Cliente { get; set; } = null!;
-
     public virtual Producto Producto { get; set; } = null!;
+
+    public virtual Varianteproducto? Variante { get; set; }
 
     public virtual Venta Venta { get; set; } = null!;
 }

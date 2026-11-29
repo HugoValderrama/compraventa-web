@@ -10,10 +10,4 @@ public partial class Responde
     public int RespuestaId { get; set; }
 
     public int PreguntaId { get; set; }
-
-    public virtual Pregunta Pregunta { get; set; } = null!;
-
-    public virtual Respuesta Respuesta { get; set; } = null!;
-
-    public virtual Usuario Usuario { get; set; } = null!;
 }

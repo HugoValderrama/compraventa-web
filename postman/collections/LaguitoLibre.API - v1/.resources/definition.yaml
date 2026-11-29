@@ -1,0 +1,5 @@
+$kind: collection
+name: LaguitoLibre.API | v1
+description: ""
+variables:
+  baseUrl: http://localhost:7173

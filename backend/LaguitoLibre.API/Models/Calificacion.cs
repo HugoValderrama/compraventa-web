@@ -11,7 +11,11 @@ public partial class Calificacion
 
     public int Puntuacion { get; set; }
 
-    public virtual ICollection<Evalua> Evalua { get; set; } = new List<Evalua>();
+    public DateTime Fecha { get; set; }
 
-    public virtual ICollection<Produce> Produce { get; set; } = new List<Produce>();
+    public virtual Calificaemprendedor? Calificaemprendedor { get; set; }
+
+    public virtual Evalua? Evalua { get; set; }
+
+    public virtual Produce? Produce { get; set; }
 }

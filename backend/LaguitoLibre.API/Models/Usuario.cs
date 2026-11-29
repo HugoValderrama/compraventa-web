@@ -35,11 +35,9 @@ public partial class Usuario
 
     public virtual Emprendedor? Emprendedor { get; set; }
 
-    public virtual ICollection<Evalua> Evalua { get; set; } = new List<Evalua>();
+    public virtual ICollection<Mensaje> MensajeEmisor { get; set; } = new List<Mensaje>();
 
-    public virtual ICollection<Interactua> Interactua { get; set; } = new List<Interactua>();
-
-    public virtual ICollection<Responde> Responde { get; set; } = new List<Responde>();
+    public virtual ICollection<Mensaje> MensajeReceptor { get; set; } = new List<Mensaje>();
 
     public virtual ICollection<Telefono> Telefono { get; set; } = new List<Telefono>();
 
