@@ -11,11 +11,7 @@ public partial class Devuelve
 
     public int VentaId { get; set; }
 
-    public string ClienteId { get; set; } = null!;
-
     public DateOnly Fecha { get; set; }
-
-    public virtual Cliente Cliente { get; set; } = null!;
 
     public virtual Devolucion Devolucion { get; set; } = null!;
 

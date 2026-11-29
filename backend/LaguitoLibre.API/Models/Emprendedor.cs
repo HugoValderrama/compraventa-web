@@ -7,9 +7,9 @@ public partial class Emprendedor
 {
     public string UsuarioId { get; set; } = null!;
 
-    public string? Paginaweb { get; set; }
-
     public string? EmpresaId { get; set; }
+
+    public virtual ICollection<Cotizacion> Cotizacion { get; set; } = new List<Cotizacion>();
 
     public virtual Empresa? Empresa { get; set; }
 
@@ -18,4 +18,6 @@ public partial class Emprendedor
     public virtual ICollection<Servicio> Servicio { get; set; } = new List<Servicio>();
 
     public virtual Usuario Usuario { get; set; } = null!;
+
+    public virtual ICollection<Venta> Venta { get; set; } = new List<Venta>();
 }
