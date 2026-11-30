@@ -17,7 +17,11 @@ public record TopBienDto(int Id, string Nombre, int Cantidad);
 // Cantidad y MontoTotal cuentan solo ventas "Pagada". PorEstadoPago cuenta todas.
 public record VentasResumenDto(int Cantidad, long MontoTotal, long Promedio, Dictionary<string, int> PorEstadoPago);
 
-public record UsuariosResumenDto(int Clientes, int Emprendedores, int NuevosEnElPeriodo);
+public record UsuariosResumenDto(int Total, int Clientes, int Emprendedores, int Administradores, int NuevosEnElPeriodo);
+
+public record EstrellasDto(int Estrellas, int Cantidad);
+
+public record VentaRecienteDto(int Id, string Cliente, string Emprendedor, string Detalle, long Total, string Estado, DateTime Fecha);
 
 public record CatalogoResumenDto(int ProductosActivos, int ServiciosActivos);
 
@@ -36,7 +40,9 @@ public record DashboardDto(
     CalificacionesResumenDto Calificaciones,
     List<PuntoSerieDto> VentasPorDia,
     List<TopBienDto> TopProductos,
-    List<TopBienDto> TopServicios);
+    List<TopBienDto> TopServicios,
+    List<EstrellasDto> DistribucionCalificaciones,
+    List<VentaRecienteDto> VentasRecientes);
 
 public record ResumenLinea(string Etiqueta, string Valor);
 
@@ -125,8 +131,10 @@ public class AdminDashboardController(AppDbContext db) : ControllerBase
             .ToList();
 
         // Usuarios y catálogo
+        var totalUsuarios = await db.Usuario.CountAsync(ct);
         var clientes = await db.Cliente.CountAsync(ct);
         var emprendedores = await db.Emprendedor.CountAsync(ct);
+        var administradores = await db.Administrador.CountAsync(ct);
         var nuevos = await db.Usuario.CountAsync(u => u.Fecharegistro >= d && u.Fecharegistro <= h, ct);
         var productosActivos = await db.Producto.CountAsync(p => p.Activo, ct);
         var serviciosActivos = await db.Servicio.CountAsync(s => s.Activo, ct);
@@ -156,18 +164,53 @@ public class AdminDashboardController(AppDbContext db) : ControllerBase
         var totalCalificaciones = await calificaciones.CountAsync(ct);
         var promedio = await calificaciones.AverageAsync(c => (double?)c.Puntuacion, ct);
 
+        // Cuántas calificaciones hay de 1 a 5 estrellas (siempre las 5, aunque alguna sea 0)
+        var porEstrellas = (await calificaciones
+                .GroupBy(c => c.Puntuacion)
+                .Select(g => new { Puntos = g.Key, N = g.Count() })
+                .ToListAsync(ct))
+            .ToDictionary(x => x.Puntos, x => x.N);
+        var distribucion = Enumerable.Range(1, 5)
+            .Select(e => new EstrellasDto(e, porEstrellas.GetValueOrDefault(e)))
+            .ToList();
+
+        // Las 5 ventas más recientes del periodo, con nombres de cliente y emprendedor
+        var recientes = await todas
+            .OrderByDescending(v => v.Fechaventa)
+            .Take(5)
+            .Select(v => new { v.Idventa, v.ClienteId, v.EmprendedorId, v.Descripcion, v.Totalconiva, v.Estadopago, v.Fechaventa })
+            .ToListAsync(ct);
+        var runsRecientes = recientes.Select(r => r.ClienteId).Concat(recientes.Select(r => r.EmprendedorId)).Distinct().ToList();
+        var nombresRecientes = (await db.Usuario
+                .Where(u => runsRecientes.Contains(u.Run))
+                .Select(u => new { u.Run, u.Nombre1, u.Apellido1 })
+                .ToListAsync(ct))
+            .ToDictionary(u => u.Run, u => $"{u.Nombre1} {u.Apellido1}".Trim());
+        var ventasRecientes = recientes
+            .Select(r => new VentaRecienteDto(
+                r.Idventa,
+                nombresRecientes.GetValueOrDefault(r.ClienteId, r.ClienteId),
+                nombresRecientes.GetValueOrDefault(r.EmprendedorId, r.EmprendedorId),
+                r.Descripcion ?? "",
+                r.Totalconiva,
+                r.Estadopago,
+                r.Fechaventa))
+            .ToList();
+
         return new DashboardDto(
             d,
             h,
             new VentasResumenDto(cantidad, monto, cantidad == 0 ? 0 : monto / cantidad, porPago),
-            new UsuariosResumenDto(clientes, emprendedores, nuevos),
+            new UsuariosResumenDto(totalUsuarios, clientes, emprendedores, administradores, nuevos),
             new CatalogoResumenDto(productosActivos, serviciosActivos),
             cotizaciones,
             resumenDevoluciones,
             new CalificacionesResumenDto(totalCalificaciones, promedio),
             serie,
             await TopProductos(ini, fin, ct),
-            await TopServicios(ini, fin, ct));
+            await TopServicios(ini, fin, ct),
+            distribucion,
+            ventasRecientes);
     }
 
     // Los 5 productos más vendidos (por unidades), solo de ventas pagadas.
@@ -449,5 +492,57 @@ public class AdminReportesController(AppDbContext db) : ControllerBase
                 v.Estado == EstadosDevolucion.Aprobada ? Formato.Pesos(v.Montoreembolso) : "—",
             }).ToList(),
             resumen);
+    }
+}
+
+/* ------------------------------------------------------------------ */
+/* Listado de ventas (para la pantalla de reportes)                    */
+/* ------------------------------------------------------------------ */
+
+public record VentaListadoDto(int Id, DateTime Fecha, string ClienteId, string Cliente, long Total, string Estado);
+
+[ApiController]
+[Route("api/admin/ventas")]
+[Authorize(Roles = Roles.Admin)]
+public class AdminVentasController(AppDbContext db) : ControllerBase
+{
+    private const int MaxFilas = 5000;
+
+    // GET /api/admin/ventas?desde=2026-01-01&hasta=2026-11-30
+    // Por defecto: el último año. Estado de pago: Pagada, Pendiente o Cancelada.
+    [HttpGet]
+    public async Task<ActionResult<List<VentaListadoDto>>> Listar(
+        [FromQuery] DateOnly? desde, [FromQuery] DateOnly? hasta, CancellationToken ct)
+    {
+        var h = hasta ?? Fechas.Hoy();
+        var d = desde ?? h.AddDays(-365);
+        if (d > h) return BadRequest(new { error = "'desde' no puede ser posterior a 'hasta'." });
+
+        var ini = d.Inicio();
+        var fin = h.FinExclusivo();
+
+        var filas = await db.Venta
+            .Where(v => v.Fechaventa >= ini && v.Fechaventa < fin)
+            .OrderByDescending(v => v.Fechaventa)
+            .Take(MaxFilas)
+            .Select(v => new { v.Idventa, v.Fechaventa, v.ClienteId, v.Totalconiva, v.Estadopago })
+            .ToListAsync(ct);
+
+        var runs = filas.Select(f => f.ClienteId).Distinct().ToList();
+        var nombres = (await db.Usuario
+                .Where(u => runs.Contains(u.Run))
+                .Select(u => new { u.Run, u.Nombre1, u.Apellido1 })
+                .ToListAsync(ct))
+            .ToDictionary(u => u.Run, u => $"{u.Nombre1} {u.Apellido1}".Trim());
+
+        return filas
+            .Select(f => new VentaListadoDto(
+                f.Idventa,
+                f.Fechaventa,
+                f.ClienteId,
+                nombres.GetValueOrDefault(f.ClienteId, f.ClienteId),
+                f.Totalconiva,
+                f.Estadopago))
+            .ToList();
     }
 }

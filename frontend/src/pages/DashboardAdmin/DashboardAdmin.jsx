@@ -50,6 +50,8 @@ const COLORES_ESTADO = {
   Enviado: { bg: '#eaf6ee', color: '#21864b' },
   Entregado: { bg: '#eaf6ee', color: '#21864b' },
   Cancelado: { bg: '#fdecea', color: '#c62828' },
+  Pendiente: { bg: '#fff3d9', color: '#996200' },
+  Pagada: { bg: '#eaf6ee', color: '#21864b' },
 }
 const COLOR_NEUTRO = { bg: '#eeeeee', color: '#555555' }
 
@@ -258,7 +260,7 @@ export default function DashboardAdmin() {
               }}
             >
               <Indicador
-                titulo="Ventas de octubre"
+                titulo={`Ventas de ${datos.ventas.mes}`}
                 valor={pesos(datos.ventas.monto)}
                 detalle={`${numero.format(datos.ventas.pedidosPagados)} pedidos pagados · ${
                   datos.ventas.variacion > 0 ? '+' : ''
