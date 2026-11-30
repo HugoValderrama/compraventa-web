@@ -24,6 +24,7 @@ import EditOutlinedIcon from '@mui/icons-material/EditOutlined';
 import LocalOfferOutlinedIcon from '@mui/icons-material/LocalOfferOutlined';
 
 import { getEmpresa } from '../../mocks/usuario';
+import { apiFetch } from '../../services/api';
 
 import {
   obtenerOfertas,
@@ -86,7 +87,6 @@ const formularioInicial = {
   precioOferta: '',
 };
 
-
 const obtenerFechaLocal = () => {
   const hoy = new Date();
   const anio = hoy.getFullYear();
@@ -122,6 +122,9 @@ export default function OfertasPage() {
   const [dialogoAbierto, setDialogoAbierto] = useState(false);
   const [ofertaEditando, setOfertaEditando] = useState(null);
   const [formulario, setFormulario] = useState(formularioInicial);
+
+  const [ofertaAEliminar, setOfertaAEliminar] = useState(null);
+  const [eliminando, setEliminando] = useState(false);
 
   const cargarDatos = useCallback(async () => {
     try {
@@ -180,6 +183,29 @@ export default function OfertasPage() {
     setOfertaEditando(null);
     setFormulario(formularioInicial);
     setError('');
+  };
+
+  // DELETE /api/ofertas/:id (204 sin cuerpo)
+  const confirmarEliminar = async () => {
+    try {
+      setEliminando(true);
+      setError('');
+
+      await apiFetch(`/ofertas/${ofertaAEliminar.oferta.id}`, {
+        method: 'DELETE',
+      });
+
+      setOfertaAEliminar(null);
+      setDialogoAbierto(false);
+      setOfertaEditando(null);
+      setFormulario(formularioInicial);
+      await cargarDatos();
+    } catch (err) {
+      setOfertaAEliminar(null);
+      setError(err.message || 'No se pudo eliminar la oferta.');
+    } finally {
+      setEliminando(false);
+    }
   };
 
   const manejarCambio = (evento) => {
@@ -492,8 +518,27 @@ if (formulario.fechaFin < formulario.fechaInicio) {
         maxWidth="sm"
       >
         <Box component="form" onSubmit={guardarOferta}>
-          <DialogTitle>
+          <DialogTitle
+            sx={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 2,
+            }}
+          >
             {ofertaEditando ? 'Editar oferta' : 'Crear oferta temporal'}
+
+            {ofertaEditando && (
+              <Button
+                variant="outlined"
+                color="error"
+                size="small"
+                disabled={guardando}
+                onClick={() => setOfertaAEliminar(ofertaEditando)}
+              >
+                Eliminar
+              </Button>
+            )}
           </DialogTitle>
 
           <DialogContent>
@@ -595,6 +640,34 @@ if (formulario.fechaFin < formulario.fechaInicio) {
             </Button>
           </DialogActions>
         </Box>
+      </Dialog>
+
+      <Dialog
+        open={Boolean(ofertaAEliminar)}
+        onClose={() => !eliminando && setOfertaAEliminar(null)}
+      >
+        <DialogTitle>¿Eliminar esta oferta?</DialogTitle>
+
+        <DialogContent>
+          <Typography>
+            Se eliminará la oferta de &quot;{ofertaAEliminar?.nombre}&quot; y
+            volverá a su precio normal. Esta acción no se puede deshacer.
+          </Typography>
+        </DialogContent>
+
+        <DialogActions sx={{ px: 3, pb: 2 }}>
+          <Button onClick={() => setOfertaAEliminar(null)} disabled={eliminando}>
+            Cancelar
+          </Button>
+          <Button
+            color="error"
+            variant="contained"
+            onClick={confirmarEliminar}
+            disabled={eliminando}
+          >
+            {eliminando ? 'Eliminando...' : 'Eliminar'}
+          </Button>
+        </DialogActions>
       </Dialog>
     </Pantalla>
   );
