@@ -24,7 +24,7 @@ import CorreosDialog from '../../components/organisms/perfil/CorreosDialog';
 import CambiarClaveDialog from '../../components/organisms/perfil/CambiarClaveDialog';
 import TiendaDialog from '../../components/organisms/perfil/TiendaDialog';
 //import { getEmpresa, getMe } from '../../mocks/usuario';
-import { getMe } from "../../services/api";
+import { getMe, getEmpresa } from '../../services/api';
 import { esCliente, esEmprendedor, tieneAmbosRoles } from '../../utils/roles';
 
 // Accesos del emprendedor según el diagrama de navegación.
@@ -85,39 +85,41 @@ export default function ProfileE() {
   const [aviso, setAviso] = useState({ open: false, mensaje: '', severidad: 'success' });
 
   const cargar = useCallback(async () => {
-    setCargando(true);
-    setError('');
-    /*
-    try {
-      const [datos, datosEmpresa] = await Promise.all([getMe(), getEmpresa()]);
-      if (esCliente(datos)) {
-        setDestino(esCliente(datos) ? '/perfil' : '/');
-        return;
-      }
-      setUsuario(datos);
-      setEmpresa(datosEmpresa);
-    }*/
-    try {
-      const datos = await getMe();
-      if (!esEmprendedor(datos)) {
-        setDestino(esCliente(datos) ? '/perfil' : '/');
-        return;
-      }
-      setUsuario(datos);
-      setEmpresa(datos.empresa || { razonSocial: '', rut: '', giro: '', paginaWeb: '', direccionLocal: '' });
-    } catch (err) {
-      if (err.codigo === 401) setDestino('/login');
-      else setError('No pudimos cargar tu perfil. Inténtalo de nuevo.');
-    } finally {
-      setCargando(false);
+  setCargando(true);
+  setError('');
+
+  try {
+    const datos = await getMe();
+
+    if (!esEmprendedor(datos)) {
+      setDestino(esCliente(datos) ? '/perfil' : '/');
+      return;
     }
-  }, []);
 
-  useEffect(() => {
-    cargar();
-  }, [cargar]);
+    const datosEmpresa = await getEmpresa();
 
-  if (destino) return <Navigate to={destino} replace />;
+    setUsuario(datos);
+    setEmpresa(datosEmpresa);
+
+  } catch (err) {
+    if (err.codigo === 401) {
+      setDestino('/login');
+    } else {
+      setError(
+        err.message ||
+        'No pudimos cargar tu perfil. Inténtalo de nuevo.'
+      );
+    }
+  } finally {
+    setCargando(false);
+  }
+}, []);
+
+useEffect(() => {
+  cargar();
+}, [cargar]);
+
+if (destino) return <Navigate to={destino} replace />;
   
   const notificar = (mensaje, severidad = 'success') =>
     setAviso({ open: true, mensaje, severidad });
@@ -166,7 +168,7 @@ export default function ProfileE() {
         </Paper>
       )}
 
-      {!cargando && usuario && empresa && (
+      {!cargando && !error && usuario && (
         <>
           <Box sx={{ mb: 3 }}>
             <DatosUsuarioCard
@@ -193,7 +195,7 @@ export default function ProfileE() {
         </Box>
       ))}
 
-      {usuario && empresa && (
+      {!cargando && !error && usuario && (
         <>
           <EditarPerfilDialog
             open={dialogo === 'editar'}

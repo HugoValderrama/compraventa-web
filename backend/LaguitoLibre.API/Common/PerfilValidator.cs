@@ -39,21 +39,22 @@ public static class PerfilValidator
         }
 
         // Validar fecha de nacimiento
-        var hoy = DateOnly.FromDateTime(DateTime.Today);
+var hoy = DateOnly.FromDateTime(DateTime.Today);
+var fechaMinima = new DateOnly(1940, 1, 1);
 
-        if (request.FechaNacimiento == default ||
-            request.FechaNacimiento > hoy)
-        {
-            errores.Add(
-                "La fecha de nacimiento no es válida."
-            );
-        }
-        else if (request.FechaNacimiento > hoy.AddYears(-18))
-        {
-            errores.Add(
-                "El usuario debe tener al menos 18 años."
-            );
-        }
+if (request.FechaNacimiento == default ||
+    request.FechaNacimiento > hoy)
+{
+    errores.Add("La fecha de nacimiento no es válida.");
+}
+else if (request.FechaNacimiento < fechaMinima)
+{
+    errores.Add("La fecha de nacimiento no puede ser anterior al 01/01/1940.");
+}
+else if (request.FechaNacimiento > hoy.AddYears(-18))
+{
+    errores.Add("El usuario debe tener al menos 18 años.");
+}
 
         return errores;
     }
@@ -232,31 +233,54 @@ public static List<string> ValidarRegistroEmpresa(
     string paginaWeb = (request.PaginaWeb ?? "").Trim();
     string direccionLocal = (request.DireccionLocal ?? "").Trim();
 
-    // Validar RUT
-    if (!RunValidator.EsValido(rut))
-    {
-        errores.Add("El RUT de la empresa no es válido.");
-    }
+    // Validar RUT de empresa
+if (!RunValidator.EsValido(rut))
+{
+    errores.Add("El RUT de la empresa no es válido.");
+}
+else if (!int.TryParse(rut.Split('-')[0], out int cuerpoRut) ||
+         cuerpoRut < 50000000)
+{
+    errores.Add(
+        "El RUT de la empresa debe ser igual o superior a 50 millones."
+    );
+}
 
     // Validar razón social
-    if (string.IsNullOrWhiteSpace(razonSocial))
-    {
-        errores.Add("La razón social es obligatoria.");
-    }
-    else if (razonSocial.Length > 50)
-    {
-        errores.Add("La razón social no puede superar los 50 caracteres.");
-    }
+if (string.IsNullOrWhiteSpace(razonSocial))
+{
+    errores.Add("La razón social es obligatoria.");
+}
+else if (char.IsWhiteSpace(request.RazonSocial![0]))
+{
+    errores.Add("La razón social no puede comenzar con espacios.");
+}
+else if (request.RazonSocial!.Length > 50)
+{
+    errores.Add("La razón social no puede superar los 50 caracteres.");
+}
+else if (!Regex.IsMatch(razonSocial, @"\p{L}"))
+{
+    errores.Add("La razón social debe contener letras.");
+}
 
     // Validar giro
-    if (string.IsNullOrWhiteSpace(giro))
-    {
-        errores.Add("El giro es obligatorio.");
-    }
-    else if (giro.Length > 50)
-    {
-        errores.Add("El giro no puede superar los 50 caracteres.");
-    }
+if (string.IsNullOrWhiteSpace(giro))
+{
+    errores.Add("El giro es obligatorio.");
+}
+else if (char.IsWhiteSpace(request.Giro![0]))
+{
+    errores.Add("El giro no puede comenzar con espacios.");
+}
+else if (request.Giro!.Length > 50)
+{
+    errores.Add("El giro no puede superar los 50 caracteres.");
+}
+else if (!Regex.IsMatch(giro, @"\p{L}"))
+{
+    errores.Add("El giro debe contener letras.");
+}
 
     // Validar página web (opcional)
     if (!string.IsNullOrEmpty(paginaWeb))

@@ -46,23 +46,28 @@ public static class RegistroValidator
             errores.Add("El teléfono debe contener 8 dígitos.");
 
         // Validar fecha de nacimiento
-        var hoy = DateOnly.FromDateTime(DateTime.Today);
+var hoy = DateOnly.FromDateTime(DateTime.Today);
+var fechaMinima = new DateOnly(1940, 1, 1);
 
-        if (request.Fechanac == default ||
-            request.Fechanac > hoy)
-        {
-            errores.Add("La fecha de nacimiento no es válida.");
-        }
-        else if (request.Fechanac > hoy.AddYears(-18))
-        {
-            errores.Add("Debes tener al menos 18 años.");
-        }
+if (request.Fechanac == default ||
+    request.Fechanac > hoy)
+{
+    errores.Add("La fecha de nacimiento no es válida.");
+}
+else if (request.Fechanac < fechaMinima)
+{
+    errores.Add("La fecha de nacimiento no puede ser anterior al 01/01/1940.");
+}
+else if (request.Fechanac > hoy.AddYears(-18))
+{
+    errores.Add("Debes tener al menos 18 años.");
+}
 
         // Validar contraseña
         if (string.IsNullOrWhiteSpace(request.Clave) ||
             request.Clave.Length < 8 ||
-            !request.Clave.Any(char.IsLetter) ||
-            !request.Clave.Any(char.IsDigit))
+            !Regex.IsMatch(request.Clave, @"[a-zA-Z]") ||
+            !Regex.IsMatch(request.Clave, @"[0-9]"))
         {
             errores.Add(
                 "La contraseña debe contener al menos 8 caracteres, una letra y un número."

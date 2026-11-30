@@ -1,5 +1,6 @@
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+
 import {
   Box,
   Typography,
@@ -8,10 +9,15 @@ import {
   TextField,
   Stack,
   IconButton,
-  Chip,
   MenuItem,
   Alert,
   Snackbar,
+  CircularProgress,
+  Dialog,
+  DialogTitle,
+  DialogContent,
+  DialogContentText,
+  DialogActions,
 } from "@mui/material";
 
 import AddIcon from "@mui/icons-material/Add";
@@ -19,113 +25,163 @@ import SearchIcon from "@mui/icons-material/Search";
 import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 import ChevronRightIcon from "@mui/icons-material/ChevronRight";
 import EditOutlinedIcon from "@mui/icons-material/EditOutlined";
+import DeleteIcon from "@mui/icons-material/Delete";
 
 import TopNavBar from "../../components/organisms/TopNavBar";
 
-const categoriasIniciales = [
-  {
-    id: 1,
-    nombre: "Tecnología",
-    padreId: null,
-    orden: 1,
-    descripcion: "Productos tecnológicos y electrónicos",
-    activa: true,
-  },
-  {
-    id: 2,
-    nombre: "Celulares",
-    padreId: 1,
-    orden: 1,
-    descripcion: "Teléfonos y accesorios",
-    activa: true,
-  },
-  {
-    id: 3,
-    nombre: "Computadores",
-    padreId: 1,
-    orden: 2,
-    descripcion: "Computadores y notebooks",
-    activa: true,
-  },
-  {
-    id: 4,
-    nombre: "Ropa y Vestuario",
-    padreId: null,
-    orden: 2,
-    descripcion: "Prendas de vestir y accesorios",
-    activa: true,
-  },
-  {
-    id: 5,
-    nombre: "Calzado",
-    padreId: 4,
-    orden: 1,
-    descripcion: "Zapatos y zapatillas",
-    activa: true,
-  },
-  {
-    id: 6,
-    nombre: "Ropa deportiva",
-    padreId: 4,
-    orden: 2,
-    descripcion: "Vestuario para actividades deportivas",
-    activa: true,
-  },
-  {
-    id: 7,
-    nombre: "Hogar",
-    padreId: null,
-    orden: 3,
-    descripcion: "Artículos para el hogar",
-    activa: true,
-  },
-];
+import {
+  getCategorias,
+  crearCategoria,
+  actualizarCategoria,
+  eliminarCategoria,
+} from "../../services/api";
 
 const formularioVacio = {
   nombre: "",
   padreId: "",
-  orden: 1,
-  descripcion: "",
 };
 
+// Transformar las categorías del backend
+// en una lista plana para dibujar el árbol.
+function aplanarCategorias(lista) {
+  return lista.flatMap((categoria) => [
+    {
+      id: categoria.id,
+      nombre: categoria.nombre,
+      padreId: categoria.categoriaPadreId ?? null,
+    },
+    ...aplanarCategorias(categoria.subcategorias ?? []),
+  ]);
+}
+
 function CategoriasPage() {
-  const [categorias, setCategorias] = useState(categoriasIniciales);
+  const [categorias, setCategorias] = useState([]);
   const [busqueda, setBusqueda] = useState("");
-  const [expandidas, setExpandidas] = useState([1, 4, 7]);
-  const [seleccionadaId, setSeleccionadaId] = useState(1);
+  const [expandidas, setExpandidas] = useState([]);
+  const [seleccionadaId, setSeleccionadaId] = useState(null);
   const [modoNuevo, setModoNuevo] = useState(false);
-  const [formulario, setFormulario] = useState({
-    ...categoriasIniciales[0],
-    padreId: "",
+  const [formulario, setFormulario] = useState(formularioVacio);
+
+  const [cargando, setCargando] = useState(true);
+  const [guardando, setGuardando] = useState(false);
+  const [errorCarga, setErrorCarga] = useState("");
+  const [errorNombre, setErrorNombre] = useState("");
+  const [confirmarEliminar, setConfirmarEliminar] = useState(false);
+
+  const [aviso, setAviso] = useState({
+    open: false,
+    mensaje: "",
+    severidad: "success",
   });
-  const [mensaje, setMensaje] = useState("");
 
   const categoriaSeleccionada = categorias.find(
     (categoria) => categoria.id === seleccionadaId
   );
 
+  const notificar = (mensaje, severidad = "success") => {
+    setAviso({
+      open: true,
+      mensaje,
+      severidad,
+    });
+  };
+
   const seleccionarCategoria = (categoria) => {
     setSeleccionadaId(categoria.id);
     setModoNuevo(false);
+    setErrorNombre("");
+
     setFormulario({
-      ...categoria,
+      nombre: categoria.nombre,
       padreId: categoria.padreId ?? "",
     });
   };
+
+  const limpiarFormulario = () => {
+    setSeleccionadaId(null);
+    setModoNuevo(false);
+    setFormulario({ ...formularioVacio });
+    setErrorNombre("");
+  };
+
+  // Obtener categorías reales desde el backend.
+  const cargarCategorias = async (idSeleccionado = null) => {
+    setCargando(true);
+    setErrorCarga("");
+
+    try {
+      const respuesta = await getCategorias();
+
+      if (!Array.isArray(respuesta)) {
+        throw new Error("El servidor devolvió categorías inválidas.");
+      }
+
+      const lista = aplanarCategorias(respuesta);
+
+      setCategorias(lista);
+
+      setExpandidas((anteriores) => [
+        ...new Set([
+          ...anteriores,
+          ...lista
+            .filter((c) => c.padreId === null)
+            .map((c) => c.id),
+        ]),
+      ]);
+
+      const seleccionada =
+        lista.find((c) => c.id === idSeleccionado) ??
+        lista[0];
+
+      if (seleccionada) {
+        seleccionarCategoria(seleccionada);
+      } else {
+        limpiarFormulario();
+      }
+    } catch (err) {
+      setErrorCarga(
+        err.message || "No se pudieron cargar las categorías."
+      );
+    } finally {
+      setCargando(false);
+    }
+  };
+
+  useEffect(() => {
+    cargarCategorias();
+  }, []);
 
   const nuevaCategoria = () => {
     setModoNuevo(true);
     setSeleccionadaId(null);
     setFormulario({ ...formularioVacio });
+    setErrorNombre("");
   };
 
   const cancelar = () => {
     if (categoriaSeleccionada) {
       seleccionarCategoria(categoriaSeleccionada);
+    } else if (categorias.length > 0) {
+      seleccionarCategoria(categorias[0]);
     } else {
-      setModoNuevo(false);
-      setFormulario({ ...formularioVacio });
+      limpiarFormulario();
     }
+  };
+
+  const validarNombre = (valor) => {
+    if (!valor.trim()) {
+      return "Debes ingresar un nombre para la categoría.";
+    }
+
+    if (/^\s/.test(valor)) {
+      return "El nombre no puede comenzar con espacios.";
+    }
+
+    if (valor.length > 60) {
+      return "El nombre no puede superar los 60 caracteres.";
+    }
+
+    return "";
   };
 
   const cambiarCampo = (campo, valor) => {
@@ -133,24 +189,61 @@ function CategoriasPage() {
       ...anterior,
       [campo]: valor,
     }));
+
+    if (campo === "nombre") {
+      setErrorNombre(validarNombre(valor));
+    }
   };
 
-  const guardar = () => {
+  // Obtener todos los descendientes de una categoría.
+  const idsDescendientes = (id, visitados = new Set()) => {
+    if (visitados.has(id)) return [];
+
+    visitados.add(id);
+
+    const hijas = categorias.filter(
+      (categoria) => categoria.padreId === id
+    );
+
+    return hijas.flatMap((hija) => [
+      hija.id,
+      ...idsDescendientes(hija.id, visitados),
+    ]);
+  };
+
+  const padresDisponibles = categorias.filter(
+    (categoria) =>
+      categoria.id !== seleccionadaId &&
+      !(
+        seleccionadaId !== null &&
+        idsDescendientes(seleccionadaId).includes(categoria.id)
+      )
+  );
+
+  // Crear o actualizar una categoría.
+  const guardar = async () => {
+    if (guardando || cargando || errorCarga) return;
+
+    if (!modoNuevo && !categoriaSeleccionada) return;
+
+    const error = validarNombre(formulario.nombre);
+
+    setErrorNombre(error);
+
+    if (error) return;
+
     const nombre = formulario.nombre.trim();
-    const descripcion = formulario.descripcion.trim();
-    const orden = Number(formulario.orden);
+
     const padreId =
       formulario.padreId === ""
         ? null
         : Number(formulario.padreId);
 
-    if (!nombre) {
-      setMensaje("Debes ingresar un nombre para la categoría.");
-      return;
-    }
-
-    if (!Number.isInteger(orden) || orden < 1) {
-      setMensaje("El orden debe ser un número entero mayor que cero.");
+    if (
+      padreId !== null &&
+      !padresDisponibles.some((c) => c.id === padreId)
+    ) {
+      notificar("La categoría superior no es válida.", "error");
       return;
     }
 
@@ -162,90 +255,75 @@ function CategoriasPage() {
     );
 
     if (nombreDuplicado) {
-      setMensaje("Ya existe una categoría con ese nombre en este nivel.");
+      setErrorNombre(
+        "Ya existe una categoría con ese nombre en este nivel."
+      );
       return;
     }
 
-    if (modoNuevo) {
-      const nuevoId =
-        Math.max(0, ...categorias.map((categoria) => categoria.id)) + 1;
+    const datos = {
+      nombre,
+      categoriaPadreId: padreId,
+    };
 
-      const nueva = {
-        id: nuevoId,
-        nombre,
-        descripcion,
-        padreId,
-        orden,
-        activa: true,
-      };
+    setGuardando(true);
 
-      setCategorias((anteriores) => [...anteriores, nueva]);
-      seleccionarCategoria(nueva);
+    try {
+      const resultado = modoNuevo
+        ? await crearCategoria(datos)
+        : await actualizarCategoria(seleccionadaId, datos);
 
       if (padreId !== null) {
-        setExpandidas((anteriores) => [...new Set([...anteriores, padreId])]);
+        setExpandidas((anteriores) => [
+          ...new Set([...anteriores, padreId]),
+        ]);
       }
 
-      console.log("[Categorías] Categoría creada:", {
-        id: nuevoId,
-        nombre,
-      });
-
-      setMensaje("Categoría creada correctamente.");
-    } else {
-      const actualizada = {
-        ...categoriaSeleccionada,
-        nombre,
-        descripcion,
-        padreId,
-        orden,
-      };
-
-      setCategorias((anteriores) =>
-        anteriores.map((categoria) =>
-          categoria.id === seleccionadaId ? actualizada : categoria
-        )
+      notificar(
+        modoNuevo
+          ? "Categoría creada correctamente."
+          : "Cambios guardados correctamente."
       );
 
-      seleccionarCategoria(actualizada);
-
-      console.log("[Categorías] Categoría actualizada:", {
-        id: seleccionadaId,
-        nombre,
-      });
-
-      setMensaje("Cambios guardados correctamente.");
+      await cargarCategorias(
+        resultado?.id ?? seleccionadaId
+      );
+    } catch (err) {
+      notificar(
+        err.message || "No se pudo guardar la categoría.",
+        "error"
+      );
+    } finally {
+      setGuardando(false);
     }
   };
 
-  const cambiarEstado = () => {
-    if (!categoriaSeleccionada) return;
+  // Eliminar categoría.
+  const eliminar = async () => {
+    if (!categoriaSeleccionada || guardando) return;
 
-    const nuevoEstado = !categoriaSeleccionada.activa;
+    setGuardando(true);
 
-    const actualizada = {
-      ...categoriaSeleccionada,
-      activa: nuevoEstado,
-    };
+    try {
+      await eliminarCategoria(categoriaSeleccionada.id);
 
-    setCategorias((anteriores) =>
-      anteriores.map((categoria) =>
-        categoria.id === seleccionadaId ? actualizada : categoria
-      )
-    );
+      setConfirmarEliminar(false);
 
-    seleccionarCategoria(actualizada);
+      notificar("Categoría eliminada correctamente.");
 
-    console.log("[Categorías] Estado actualizado:", {
-      id: seleccionadaId,
-      activa: nuevoEstado,
-    });
+      await cargarCategorias(
+        categoriaSeleccionada.padreId
+      );
+    } catch (err) {
+      setConfirmarEliminar(false);
 
-    setMensaje(
-      nuevoEstado
-        ? "Categoría activada."
-        : "Categoría desactivada."
-    );
+      notificar(
+        err.message || "No se pudo eliminar la categoría.",
+        "error"
+      );
+    } finally {
+      setGuardando(false);
+    }
   };
 
   const alternarExpansion = (id) => {
@@ -257,9 +335,9 @@ function CategoriasPage() {
   };
 
   const coincideBusqueda = (categoria) => {
-    if (!busqueda.trim()) return true;
+    const termino = busqueda.trim().toLowerCase();
 
-    const termino = busqueda.toLowerCase();
+    if (!termino) return true;
 
     if (categoria.nombre.toLowerCase().includes(termino)) {
       return true;
@@ -276,14 +354,15 @@ function CategoriasPage() {
     return categorias
       .filter((categoria) => categoria.padreId === padreId)
       .filter(coincideBusqueda)
-      .sort((a, b) => a.orden - b.orden)
+      .sort((a, b) => a.nombre.localeCompare(b.nombre, "es"))
       .map((categoria) => {
         const tieneHijas = categorias.some(
           (hija) => hija.padreId === categoria.id
         );
 
         const expandida =
-          expandidas.includes(categoria.id) || busqueda.trim() !== "";
+          expandidas.includes(categoria.id) ||
+          busqueda.trim() !== "";
 
         return (
           <Box key={categoria.id}>
@@ -303,15 +382,25 @@ function CategoriasPage() {
                 size="small"
                 disabled={!tieneHijas}
                 onClick={() => alternarExpansion(categoria.id)}
+                aria-label={
+                  expandida
+                    ? "Contraer categoría"
+                    : "Expandir categoría"
+                }
               >
                 {tieneHijas ? (
-                  expandida ? <ExpandMoreIcon /> : <ChevronRightIcon />
+                  expandida ? (
+                    <ExpandMoreIcon />
+                  ) : (
+                    <ChevronRightIcon />
+                  )
                 ) : (
                   <Box sx={{ width: 24 }} />
                 )}
               </IconButton>
 
               <Button
+                disabled={guardando || cargando || Boolean(errorCarga)}
                 onClick={() => seleccionarCategoria(categoria)}
                 sx={{
                   flex: 1,
@@ -324,49 +413,65 @@ function CategoriasPage() {
               >
                 {categoria.nombre}
               </Button>
-
-              {!categoria.activa && (
-                <Chip label="Inactiva" size="small" />
-              )}
             </Box>
 
-            {tieneHijas && expandida && dibujarArbol(categoria.id, nivel + 1)}
+            {tieneHijas &&
+              expandida &&
+              dibujarArbol(categoria.id, nivel + 1)}
           </Box>
         );
       });
   };
 
-  const idsDescendientes = (id) => {
-    const hijas = categorias.filter(
-      (categoria) => categoria.padreId === id
-    );
-
-    return hijas.flatMap((hija) => [
-      hija.id,
-      ...idsDescendientes(hija.id),
-    ]);
-  };
-
-  const padresDisponibles = categorias.filter(
-    (categoria) =>
-      categoria.id !== seleccionadaId &&
-      !(
-        seleccionadaId !== null &&
-        idsDescendientes(seleccionadaId).includes(categoria.id)
-      )
-  );
+  const formularioDeshabilitado =
+    guardando ||
+    cargando ||
+    Boolean(errorCarga) ||
+    (!modoNuevo && !categoriaSeleccionada);
 
   return (
-    <Box sx={{ minHeight: "100vh", backgroundColor: "#3026A6" }}>
+    <Box
+      sx={{
+        minHeight: "100vh",
+        backgroundColor: "#3026A6",
+      }}
+    >
       <TopNavBar />
 
-      <Box sx={{ maxWidth: "1250px", mx: "auto", p: { xs: 2, md: 4 } }}>
+      <Box
+        sx={{
+          maxWidth: "1250px",
+          mx: "auto",
+          p: { xs: 2, md: 4 },
+        }}
+      >
         <Typography
           variant="h4"
-          sx={{ color: "#FFFFFF", fontWeight: "bold", mb: 3 }}
+          sx={{
+            color: "#FFFFFF",
+            fontWeight: "bold",
+            mb: 3,
+          }}
         >
           Gestión de Categorías
         </Typography>
+
+        {errorCarga && (
+          <Alert
+            severity="error"
+            sx={{ mb: 3 }}
+            action={
+              <Button
+                color="inherit"
+                onClick={() => cargarCategorias(seleccionadaId)}
+              >
+                Reintentar
+              </Button>
+            }
+          >
+            {errorCarga}
+          </Alert>
+        )}
 
         <Box
           sx={{
@@ -378,6 +483,7 @@ function CategoriasPage() {
             gap: 3,
           }}
         >
+          {/* TARJETA IZQUIERDA */}
           <Paper sx={{ p: 3, borderRadius: "14px" }}>
             <Stack spacing={2}>
               <Typography variant="h6" fontWeight="bold">
@@ -389,11 +495,15 @@ function CategoriasPage() {
                 size="small"
                 placeholder="Buscar categoría..."
                 value={busqueda}
-                onChange={(event) => setBusqueda(event.target.value)}
+                onChange={(event) =>
+                  setBusqueda(event.target.value)
+                }
                 slotProps={{
                   input: {
                     startAdornment: (
-                      <SearchIcon sx={{ color: "#B5B0B0", mr: 1 }} />
+                      <SearchIcon
+                        sx={{ color: "#B5B0B0", mr: 1 }}
+                      />
                     ),
                   },
                 }}
@@ -403,6 +513,11 @@ function CategoriasPage() {
                 variant="contained"
                 startIcon={<AddIcon />}
                 onClick={nuevaCategoria}
+                disabled={
+                  guardando ||
+                  cargando ||
+                  Boolean(errorCarga)
+                }
                 sx={{
                   backgroundColor: "#62A7F5",
                   textTransform: "none",
@@ -413,98 +528,137 @@ function CategoriasPage() {
               </Button>
 
               <Box sx={{ maxHeight: 550, overflowY: "auto" }}>
-                {dibujarArbol()}
+                {cargando ? (
+                  <Box
+                    sx={{
+                      display: "flex",
+                      justifyContent: "center",
+                      py: 5,
+                    }}
+                  >
+                    <CircularProgress />
+                  </Box>
+                ) : !errorCarga ? (
+                  categorias.length === 0 ? (
+                    <Typography color="text.secondary">
+                      No hay categorías registradas.
+                    </Typography>
+                  ) : !categorias.some(coincideBusqueda) ? (
+                    <Typography color="text.secondary">
+                      No se encontraron categorías.
+                    </Typography>
+                  ) : (
+                    dibujarArbol()
+                  )
+                ) : null}
               </Box>
             </Stack>
           </Paper>
 
+          {/* TARJETA DERECHA */}
           <Paper sx={{ p: 3, borderRadius: "14px" }}>
             <Stack spacing={2.5}>
               <Stack direction="row" alignItems="center" spacing={1}>
                 <EditOutlinedIcon sx={{ color: "#3026A6" }} />
+
                 <Typography variant="h6" fontWeight="bold">
-                  {modoNuevo ? "Nueva categoría" : "Editar categoría"}
+                  {modoNuevo
+                    ? "Nueva categoría"
+                    : "Editar categoría"}
                 </Typography>
               </Stack>
+
+              {!modoNuevo && !categoriaSeleccionada && !cargando && (
+                <Alert severity="info">
+                  Selecciona una categoría o crea una nueva.
+                </Alert>
+              )}
 
               <TextField
                 label="Nombre de la categoría"
                 fullWidth
                 required
+                disabled={formularioDeshabilitado}
                 value={formulario.nombre}
                 onChange={(event) =>
                   cambiarCampo("nombre", event.target.value)
                 }
-                slotProps={{ htmlInput: { maxLength: 50 } }}
+                error={Boolean(errorNombre)}
+                helperText={
+                  errorNombre ||
+                  `${formulario.nombre.length}/60 caracteres`
+                }
+                slotProps={{
+                  htmlInput: { maxLength: 60 },
+                }}
               />
 
               <TextField
-                select
-                label="Categoría superior"
-                fullWidth
-                value={formulario.padreId}
-                onChange={(event) =>
-                  cambiarCampo("padreId", event.target.value)
-                }
-              >
-                <MenuItem value="">Sin categoría superior</MenuItem>
+  select
+  label="Categoría superior"
+  fullWidth
+  disabled={formularioDeshabilitado}
+  value={formulario.padreId}
+  onChange={(event) =>
+    cambiarCampo("padreId", event.target.value)
+  }
+  slotProps={{
+    select: {
+      displayEmpty: true,
+    },
+    inputLabel: {
+      shrink: true,
+    },
+  }}
+>
+                <MenuItem value="">
+                  Sin categoría superior
+                </MenuItem>
+
                 {padresDisponibles.map((categoria) => (
-                  <MenuItem key={categoria.id} value={categoria.id}>
+                  <MenuItem
+                    key={categoria.id}
+                    value={categoria.id}
+                  >
                     {categoria.nombre}
                   </MenuItem>
                 ))}
               </TextField>
 
-              <TextField
-                label="Orden"
-                type="number"
-                fullWidth
-                value={formulario.orden}
-                onChange={(event) =>
-                  cambiarCampo("orden", event.target.value)
-                }
-                slotProps={{ htmlInput: { min: 1, step: 1 } }}
-              />
+              <Alert severity="info">
+                {formulario.padreId === ""
+                  ? "Esta será una categoría principal."
+                  : "Esta será una subcategoría."}
+              </Alert>
 
-              <TextField
-                label="Descripción"
-                fullWidth
-                multiline
-                minRows={3}
-                value={formulario.descripcion}
-                onChange={(event) =>
-                  cambiarCampo("descripcion", event.target.value)
-                }
-              />
-
-              {!modoNuevo && categoriaSeleccionada && (
-                <Chip
-                  label={
-                    categoriaSeleccionada.activa
-                      ? "Categoría activa"
-                      : "Categoría inactiva"
-                  }
-                  color={categoriaSeleccionada.activa ? "success" : "default"}
-                  sx={{ alignSelf: "flex-start" }}
-                />
-              )}
-
-              <Stack direction={{ xs: "column", sm: "row" }} spacing={1}>
+              <Stack
+                direction={{ xs: "column", sm: "row" }}
+                spacing={1}
+              >
                 <Button
                   variant="contained"
                   onClick={guardar}
+                  disabled={
+                    formularioDeshabilitado ||
+                    Boolean(errorNombre)
+                  }
                   sx={{
                     backgroundColor: "#62A7F5",
                     textTransform: "none",
                     fontWeight: "bold",
                   }}
                 >
-                  {modoNuevo ? "Crear categoría" : "Guardar cambios"}
+                  {guardando
+                    ? "Guardando..."
+                    : modoNuevo
+                      ? "Crear categoría"
+                      : "Guardar cambios"}
                 </Button>
 
                 <Button
                   variant="outlined"
                   onClick={cancelar}
+                  disabled={guardando || cargando}
                   sx={{ textTransform: "none" }}
                 >
                   Cancelar
@@ -512,13 +666,13 @@ function CategoriasPage() {
 
                 {!modoNuevo && categoriaSeleccionada && (
                   <Button
-                    color={categoriaSeleccionada.activa ? "error" : "success"}
-                    onClick={cambiarEstado}
+                    color="error"
+                    startIcon={<DeleteIcon />}
+                    onClick={() => setConfirmarEliminar(true)}
+                    disabled={formularioDeshabilitado}
                     sx={{ textTransform: "none" }}
                   >
-                    {categoriaSeleccionada.activa
-                      ? "Desactivar"
-                      : "Activar"}
+                    Eliminar
                   </Button>
                 )}
               </Stack>
@@ -527,14 +681,74 @@ function CategoriasPage() {
         </Box>
       </Box>
 
-      <Snackbar
-        open={Boolean(mensaje)}
-        autoHideDuration={3500}
-        onClose={() => setMensaje("")}
-        anchorOrigin={{ vertical: "bottom", horizontal: "center" }}
+      {/* CONFIRMACIÓN DE ELIMINACIÓN */}
+      <Dialog
+        open={confirmarEliminar}
+        onClose={() => {
+          if (!guardando) setConfirmarEliminar(false);
+        }}
+        fullWidth
+        maxWidth="xs"
       >
-        <Alert severity="info" onClose={() => setMensaje("")}>
-          {mensaje}
+        <DialogTitle>Eliminar categoría</DialogTitle>
+
+        <DialogContent>
+          <DialogContentText>
+            ¿Estás seguro de que deseas eliminar la categoría
+            "{categoriaSeleccionada?.nombre}"?
+            Esta acción no se puede deshacer.
+          </DialogContentText>
+
+          <Alert severity="warning" sx={{ mt: 2 }}>
+            No podrás eliminar una categoría que tenga
+            subcategorías, productos o servicios asociados.
+          </Alert>
+        </DialogContent>
+
+        <DialogActions>
+          <Button
+            onClick={() => setConfirmarEliminar(false)}
+            disabled={guardando}
+          >
+            Cancelar
+          </Button>
+
+          <Button
+            color="error"
+            variant="contained"
+            onClick={eliminar}
+            disabled={guardando}
+          >
+            {guardando ? "Eliminando..." : "Eliminar"}
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      {/* NOTIFICACIONES */}
+      <Snackbar
+        open={aviso.open}
+        autoHideDuration={4000}
+        onClose={() =>
+          setAviso((anterior) => ({
+            ...anterior,
+            open: false,
+          }))
+        }
+        anchorOrigin={{
+          vertical: "bottom",
+          horizontal: "center",
+        }}
+      >
+        <Alert
+          severity={aviso.severidad}
+          onClose={() =>
+            setAviso((anterior) => ({
+              ...anterior,
+              open: false,
+            }))
+          }
+        >
+          {aviso.mensaje}
         </Alert>
       </Snackbar>
     </Box>

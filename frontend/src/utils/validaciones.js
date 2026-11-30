@@ -21,8 +21,16 @@ export function validarNombre(valor, etiqueta) {
 
 export function validarCorreo(valor) {
   const correo = (valor ?? '').trim();
-  if (!correo) return 'El correo es obligatorio.';
-  if (!FORMATO_CORREO.test(correo)) return 'Ingresa un correo válido.';
+
+  if (!correo)
+    return 'El correo es obligatorio.';
+
+  if (correo.length > 50)
+    return 'El correo no puede superar los 50 caracteres.';
+
+  if (!FORMATO_CORREO.test(correo))
+    return 'Ingresa un correo válido.';
+
   return '';
 }
 
@@ -55,14 +63,32 @@ export function calcularEdad(iso, hoy = new Date()) {
 }
 
 export function validarFechaNacimiento(iso) {
-  if (!iso) return 'La fecha de nacimiento es obligatoria.';
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(iso) || Number.isNaN(Date.parse(iso))) {
+  if (!iso)
+    return 'La fecha de nacimiento es obligatoria.';
+
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(iso))
+    return 'Ingresa una fecha válida.';
+
+  const fecha = new Date(`${iso}T00:00:00Z`);
+
+  if (
+    Number.isNaN(fecha.getTime()) ||
+    fecha.toISOString().slice(0, 10) !== iso
+  ) {
     return 'Ingresa una fecha válida.';
   }
+
+  if (iso < '1940-01-01')
+    return 'La fecha no puede ser anterior al 01/01/1940.';
+
   const edad = calcularEdad(iso);
-  if (edad < 0) return 'La fecha no puede ser futura.';
-  if (edad < 18) return 'Debes tener 18 años o más.';
-  if (edad > 120) return 'Ingresa una fecha válida.';
+
+  if (edad < 0)
+    return 'La fecha no puede ser futura.';
+
+  if (edad < 18)
+    return 'Debes tener 18 años o más.';
+
   return '';
 }
 
@@ -75,8 +101,50 @@ export function fechaMaximaMayorEdad() {
 
 export function validarPassword(valor) {
   if (!valor) return 'La contraseña es obligatoria.';
-  if (valor.length < 8) return 'Debe tener al menos 8 caracteres.';
-  if (!/[A-Za-z]/.test(valor)) return 'Debe incluir al menos una letra.';
-  if (!/\d/.test(valor)) return 'Debe incluir al menos un número.';
+
+  if (valor.length < 8)
+    return 'Debe tener al menos 8 caracteres.';
+
+  if (!/[A-Za-z]/.test(valor))
+    return 'Debe incluir al menos una letra.';
+
+  if (!/\d/.test(valor))
+    return 'Debe incluir al menos un número.';
+
+  if (new TextEncoder().encode(valor).length > 72)
+    return 'La contraseña no puede superar los 72 bytes.';
+
+  return '';
+}
+// Validación de nombres y apellidos individuales del perfil
+export function validarNombrePerfil(
+  valor,
+  etiqueta,
+  obligatorio = true
+) {
+  const texto = valor ?? '';
+
+  if (texto === '') {
+    return obligatorio
+      ? `${etiqueta} es obligatorio.`
+      : '';
+  }
+
+  if (!texto.trim()) {
+    return `${etiqueta} no puede contener solo espacios.`;
+  }
+
+  if (texto !== texto.trim()) {
+    return `${etiqueta} no puede comenzar ni terminar con espacios.`;
+  }
+
+  if (texto.length > 20) {
+    return `${etiqueta} no puede superar los 20 caracteres.`;
+  }
+
+  if (!/^[\p{L}]+(?:[ '\-][\p{L}]+)*$/u.test(texto)) {
+    return `${etiqueta} contiene caracteres inválidos.`;
+  }
+
   return '';
 }
