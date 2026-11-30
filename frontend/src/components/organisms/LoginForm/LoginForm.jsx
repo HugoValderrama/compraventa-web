@@ -1,6 +1,6 @@
 import { useAuth } from "../../../context/AuthContext";
-import { login } from "../../../mocks/usuario";
-import { claveUltimoModo, elegirModoInicial, leerAlmacen, rutaInicio } from "../../../utils/sesion";
+import { login } from "../../../services/api";
+import { claveUltimoModo, elegirModoInicial, leerAlmacen } from "../../../utils/sesion";
 import { useState } from "react";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
@@ -74,7 +74,7 @@ try {
     modo,
   });
 
-  navigate(rutaInicio(modo));
+  navigate(modo === "administrador" ? "/admin" : "/", { replace: true });
 
 } catch (err) {
   console.error("[Login] Error al iniciar sesión:", {

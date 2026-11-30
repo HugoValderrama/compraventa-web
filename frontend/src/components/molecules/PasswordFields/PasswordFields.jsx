@@ -8,7 +8,7 @@ import InputAdornment from "@mui/material/InputAdornment";
 import Visibility from "@mui/icons-material/Visibility";
 import VisibilityOff from "@mui/icons-material/VisibilityOff";
 
-function PasswordFields({ onValidityChange }) {
+function PasswordFields({ onValidityChange, onChange }) {
   const [password, setPassword] = useState("");
   const [confirmarPassword, setConfirmarPassword] = useState("");
 
@@ -31,6 +31,13 @@ useEffect(() => {
     onValidityChange(passwordsValidas);
   }
 }, [passwordsValidas, onValidityChange]);
+
+useEffect(() => {
+    onChange?.({
+        clave: password,
+        confirmarClave: confirmarPassword,
+    });
+}, [password, confirmarPassword, onChange]);
 
   return (
     <Box

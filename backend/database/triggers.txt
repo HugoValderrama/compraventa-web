@@ -1,0 +1,980 @@
+-- ---------------------------------------------------------------------
+-- 1. Descuento del 10% a clientes con más de 5 compras en el mismo mes
+-- ---------------------------------------------------------------------
+CREATE OR REPLACE FUNCTION trg_fn_descuento_frecuencia()
+RETURNS TRIGGER AS $$
+DECLARE
+    v_cli VARCHAR(10);
+    v_fecha TIMESTAMP;
+    v_estado VARCHAR(20);
+    v_ventas_mes INTEGER;
+    v_neto       INTEGER;
+    v_nota CONSTANT VARCHAR := 'Descuento 10% aplicado: cliente supero 5 compras en el mes';
+BEGIN
+    SELECT Cliente_ID, FechaVenta, EstadoPago INTO v_cli, v_fecha, v_estado FROM Venta WHERE IDVenta = NEW.Venta_ID;
+    SELECT COUNT(DISTINCT Venta_ID) INTO v_ventas_mes
+    FROM vw_compra
+    WHERE Cliente_ID = v_cli
+      AND DATE_TRUNC('month', Fecha) = DATE_TRUNC('month', v_fecha)
+      AND (Fecha, Venta_ID) <= (v_fecha::DATE, NEW.Venta_ID);
+
+    IF v_ventas_mes > 5 THEN
+        UPDATE Cliente
+        SET Descuento      = 0.10,
+            FechaDescuento = v_fecha::DATE
+        WHERE Usuario_ID = v_cli;
+
+        IF v_estado = 'Pendiente' AND NOT EXISTS (SELECT 1 FROM Compra
+                       WHERE Venta_ID = NEW.Venta_ID
+                         AND LEFT(COALESCE(Nota, ''), 12) = 'Descuento 10') THEN
+            SELECT ROUND(TotalSinIVA * 0.9 / 100) * 100 INTO v_neto
+            FROM Venta WHERE IDVenta = NEW.Venta_ID;
+
+            UPDATE Venta
+            SET TotalSinIVA = v_neto,
+                IVA         = ROUND(v_neto * 0.19),
+                TotalConIVA = v_neto + ROUND(v_neto * 0.19) - COALESCE(Descuento, 0)
+            WHERE IDVenta = NEW.Venta_ID;
+        END IF;
+
+        UPDATE Compra
+        SET Nota = LEFT(v_nota || COALESCE(' | ' || Nota, ''), 150)
+        WHERE Venta_ID = NEW.Venta_ID
+          AND LEFT(COALESCE(Nota, ''), 12) <> 'Descuento 10';
+    END IF;
+    RETURN NULL;
+END;
+$$ LANGUAGE plpgsql;
+
+DROP TRIGGER IF EXISTS trg_descuento_frecuencia ON Compra;
+CREATE TRIGGER trg_descuento_frecuencia
+AFTER INSERT ON Compra
+FOR EACH ROW
+EXECUTE FUNCTION trg_fn_descuento_frecuencia();
+
+
+-- ---------------------------------------------------------------------
+-- 2. Calcular dinámicamente el costo de envío según volumen 3D
+-- ---------------------------------------------------------------------
+CREATE OR REPLACE FUNCTION trg_fn_costo_envio_dinamico()
+RETURNS TRIGGER AS $$
+DECLARE
+    v_volumen_total NUMERIC;
+    v_costo         INTEGER;
+    v_ancho         NUMERIC;
+    v_alto          NUMERIC;
+    v_fondo         NUMERIC;
+BEGIN
+    SELECT Ancho, Alto, Fondo INTO v_ancho, v_alto, v_fondo
+    FROM Despacho WHERE IDSeguimiento = NEW.Despacho_ID;
+
+    -- Si el despacho ya trae dimensiones explícitas, las usa; si no, suma desde los productos
+    IF v_ancho IS NOT NULL AND v_alto IS NOT NULL AND v_fondo IS NOT NULL THEN
+        v_volumen_total := v_ancho * v_alto * v_fondo;
+    ELSE
+        SELECT COALESCE(SUM(
+                   c.Cantidad *
+                   COALESCE((p.Caracteristicas->>'ancho')::NUMERIC, 10) *
+                   COALESCE((p.Caracteristicas->>'alto')::NUMERIC, 10) *
+                   COALESCE((p.Caracteristicas->>'fondo')::NUMERIC, 10)), 0)
+        INTO v_volumen_total
+        FROM Requiere r
+        JOIN Compra   c ON c.Venta_ID = r.Venta_ID
+        JOIN Producto p ON p.IDBien   = c.Producto_ID
+        WHERE r.Despacho_ID = NEW.Despacho_ID;
+    END IF;
+
+    v_costo := 2000 + CEIL(v_volumen_total / 5000) * 500;
+
+    UPDATE Despacho
+    SET CostoEnvioProyectado = v_costo
+    WHERE IDSeguimiento = NEW.Despacho_ID;
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+DROP TRIGGER IF EXISTS trg_costo_envio_dinamico ON Requiere;
+CREATE TRIGGER trg_costo_envio_dinamico
+AFTER INSERT ON Requiere
+FOR EACH ROW
+EXECUTE FUNCTION trg_fn_costo_envio_dinamico();
+
+
+-- ---------------------------------------------------------------------
+-- 3. Ocultar productos/servicios sin actividad en más de 40 días
+-- ---------------------------------------------------------------------
+CREATE OR REPLACE FUNCTION trg_fn_actividad()
+RETURNS TRIGGER AS $$
+DECLARE
+    v_dias CONSTANT INTEGER := 40;
+BEGIN
+    IF TG_TABLE_NAME = 'compra' THEN
+        UPDATE Producto SET Activo = TRUE
+        WHERE NOT Activo
+          AND IDBien IN (SELECT n.Producto_ID FROM nuevas n JOIN Venta v ON v.IDVenta = n.Venta_ID
+                         WHERE v.FechaVenta >= CURRENT_DATE - v_dias);
+
+        UPDATE Producto p SET Activo = FALSE
+        WHERE p.Activo
+          AND p.FechaInicio < CURRENT_DATE - v_dias
+          AND NOT EXISTS (SELECT 1 FROM vw_compra c
+                          WHERE c.Producto_ID = p.IDBien
+                            AND c.Fecha >= CURRENT_DATE - v_dias);
+    ELSE
+        UPDATE Servicio SET Activo = TRUE
+        WHERE NOT Activo
+          AND IDBien IN (SELECT n.Servicio_ID FROM nuevas n JOIN Venta v ON v.IDVenta = n.Venta_ID
+                         WHERE v.FechaVenta >= CURRENT_DATE - v_dias);
+
+        UPDATE Servicio s SET Activo = FALSE
+        WHERE s.Activo
+          AND s.FechaInicio < CURRENT_DATE - v_dias
+          AND NOT EXISTS (SELECT 1 FROM vw_adquiere a
+                          WHERE a.Servicio_ID = s.IDBien
+                            AND a.Fecha >= CURRENT_DATE - v_dias);
+    END IF;
+    RETURN NULL;
+END;
+$$ LANGUAGE plpgsql;
+
+DROP TRIGGER IF EXISTS trg_actividad_producto ON Compra;
+CREATE TRIGGER trg_actividad_producto
+AFTER INSERT ON Compra
+REFERENCING NEW TABLE AS nuevas
+FOR EACH STATEMENT
+EXECUTE FUNCTION trg_fn_actividad();
+
+DROP TRIGGER IF EXISTS trg_actividad_servicio ON Adquiere;
+CREATE TRIGGER trg_actividad_servicio
+AFTER INSERT ON Adquiere
+REFERENCING NEW TABLE AS nuevas
+FOR EACH STATEMENT
+EXECUTE FUNCTION trg_fn_actividad();
+
+
+-- ---------------------------------------------------------------------
+-- 4. Verificar que un producto/servicio solo tenga una oferta activa
+-- ---------------------------------------------------------------------
+CREATE OR REPLACE FUNCTION trg_fn_validar_oferta_unica()
+RETURNS TRIGGER AS $$
+DECLARE
+    v_inicio     TIMESTAMPTZ;
+    v_fin        TIMESTAMPTZ;
+    v_item       INTEGER;
+    v_item_old   INTEGER;
+    v_oferta_old INTEGER;
+    v_conflictos INTEGER;
+    v_tipo       TEXT;
+BEGIN
+    SELECT FechaInicio, FechaFin INTO v_inicio, v_fin
+    FROM Oferta WHERE IDOferta = NEW.Oferta_ID;
+
+    IF TG_TABLE_NAME = 'descuenta' THEN
+        v_tipo := 'servicio';
+        v_item := NEW.Servicio_ID;
+        IF TG_OP = 'UPDATE' THEN
+            v_item_old   := OLD.Servicio_ID;
+            v_oferta_old := OLD.Oferta_ID;
+        END IF;
+
+        SELECT COUNT(*) INTO v_conflictos
+        FROM Descuenta d
+        JOIN Oferta o ON o.IDOferta = d.Oferta_ID
+        WHERE d.Servicio_ID = v_item
+          AND d.Oferta_ID IS DISTINCT FROM NEW.Oferta_ID
+          AND NOT (TG_OP = 'UPDATE'
+                   AND d.Oferta_ID   = v_oferta_old
+                   AND d.Servicio_ID = v_item_old)
+          AND o.FechaInicio <= v_fin
+          AND o.FechaFin    >= v_inicio;
+    ELSE
+        IF NOT NEW.Activo THEN
+            RETURN NEW;
+        END IF;
+
+        v_tipo := 'producto';
+        v_item := NEW.Producto_ID;
+        IF TG_OP = 'UPDATE' THEN
+            v_item_old   := OLD.Producto_ID;
+            v_oferta_old := OLD.Oferta_ID;
+        END IF;
+
+        SELECT COUNT(*) INTO v_conflictos
+        FROM Rebaja r
+        JOIN Oferta o ON o.IDOferta = r.Oferta_ID
+        WHERE r.Producto_ID = v_item
+          AND r.Activo
+          AND r.Oferta_ID IS DISTINCT FROM NEW.Oferta_ID
+          AND NOT (TG_OP = 'UPDATE'
+                   AND r.Oferta_ID   = v_oferta_old
+                   AND r.Producto_ID = v_item_old)
+          AND o.FechaInicio <= v_fin
+          AND o.FechaFin    >= v_inicio;
+    END IF;
+
+    IF v_conflictos > 0 THEN
+        RAISE EXCEPTION 'El % % ya tiene una oferta vigente que se superpone con %..%',
+                        v_tipo, v_item, v_inicio, v_fin;
+    END IF;
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+DROP TRIGGER IF EXISTS trg_validar_oferta_unica_servicio ON Descuenta;
+CREATE TRIGGER trg_validar_oferta_unica_servicio
+BEFORE INSERT OR UPDATE OF Oferta_ID, Servicio_ID ON Descuenta
+FOR EACH ROW
+EXECUTE FUNCTION trg_fn_validar_oferta_unica();
+
+DROP TRIGGER IF EXISTS trg_validar_oferta_unica_producto ON Rebaja;
+CREATE TRIGGER trg_validar_oferta_unica_producto
+BEFORE INSERT OR UPDATE OF Oferta_ID, Producto_ID, Activo ON Rebaja
+FOR EACH ROW
+EXECUTE FUNCTION trg_fn_validar_oferta_unica();
+
+
+-- ---------------------------------------------------------------------
+-- 5. Aplicar precio de oferta vigente (o precio base si no hay oferta)
+-- ---------------------------------------------------------------------
+CREATE OR REPLACE FUNCTION fn_aplicar_precio_oferta()
+RETURNS TRIGGER AS $$
+DECLARE
+    v_precio INTEGER;
+BEGIN
+    IF TG_TABLE_NAME = 'cotiza' THEN
+        SELECT r.Precio INTO v_precio
+        FROM Rebaja r
+        JOIN Oferta o ON o.IDOferta = r.Oferta_ID
+        WHERE r.Producto_ID = NEW.Producto_ID
+          AND r.Activo = TRUE
+          AND CURRENT_TIMESTAMP BETWEEN o.FechaInicio AND o.FechaFin
+        ORDER BY r.Precio ASC
+        LIMIT 1;
+
+        IF v_precio IS NULL THEN
+            SELECT p.Precio
+            INTO v_precio
+            FROM Producto p
+            WHERE p.IDBien = NEW.Producto_ID;
+        END IF;
+
+    ELSIF TG_TABLE_NAME = 'presupuesta' THEN
+        SELECT d.Precio INTO v_precio
+        FROM Descuenta d
+        JOIN Oferta o ON o.IDOferta = d.Oferta_ID
+        WHERE d.Servicio_ID = NEW.Servicio_ID
+          AND CURRENT_TIMESTAMP BETWEEN o.FechaInicio AND o.FechaFin
+        ORDER BY d.Precio ASC
+        LIMIT 1;
+
+        IF v_precio IS NULL THEN
+            SELECT s.Precio
+            INTO v_precio
+            FROM Servicio s
+            WHERE s.IDBien = NEW.Servicio_ID;
+        END IF;
+    END IF;
+
+    UPDATE Cotizacion
+    SET Precio = Precio + (COALESCE(v_precio, 0) * COALESCE(NEW.Cantidad, 1))
+    WHERE IDCotizacion = NEW.Cotizacion_ID;
+
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+DROP TRIGGER IF EXISTS trg_aplicar_precio_oferta ON Cotiza;
+CREATE TRIGGER trg_aplicar_precio_oferta
+AFTER INSERT ON Cotiza
+FOR EACH ROW
+EXECUTE FUNCTION fn_aplicar_precio_oferta();
+
+DROP TRIGGER IF EXISTS trg_aplicar_precio_servicio ON Presupuesta;
+CREATE TRIGGER trg_aplicar_precio_servicio
+AFTER INSERT ON Presupuesta
+FOR EACH ROW
+EXECUTE FUNCTION fn_aplicar_precio_oferta();
+
+
+-- ---------------------------------------------------------------------
+-- 6. Restricción lógica de barrera etaria al contratar servicios
+-- ---------------------------------------------------------------------
+CREATE OR REPLACE FUNCTION mayor_edad() RETURNS TRIGGER AS $$
+DECLARE
+    v_cli VARCHAR(10);
+    v_fecha TIMESTAMP;
+    v_estado VARCHAR(20);
+    fnac        DATE;
+    edad        INTEGER;
+    v_edad_min  INTEGER;
+BEGIN
+    SELECT Cliente_ID, FechaVenta, EstadoPago INTO v_cli, v_fecha, v_estado FROM Venta WHERE IDVenta = NEW.Venta_ID;
+    SELECT s.EdadMinima INTO v_edad_min
+    FROM Servicio s
+    WHERE s.IDBien = NEW.Servicio_ID;
+
+    IF v_edad_min IS NOT NULL AND v_edad_min > 0 THEN
+        SELECT u.FechaNac INTO fnac
+        FROM Cliente c
+        INNER JOIN Usuario u ON u.RUN = c.Usuario_ID
+        WHERE c.Usuario_ID = v_cli;
+
+        IF fnac IS NULL THEN
+            RAISE EXCEPTION 'El cliente no tiene fecha de nacimiento registrada.';
+        END IF;
+
+        edad := EXTRACT(YEAR FROM AGE(v_fecha::DATE, fnac))::INTEGER;
+        IF edad < v_edad_min THEN
+            RAISE EXCEPTION 'El servicio requiere una edad mínima de % años (edad del cliente: %).', v_edad_min, edad;
+        END IF;
+    END IF;
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+DROP TRIGGER IF EXISTS mayor_edadt ON Adquiere;
+CREATE TRIGGER mayor_edadt
+BEFORE INSERT ON Adquiere
+FOR EACH ROW EXECUTE FUNCTION mayor_edad();
+
+
+-- ---------------------------------------------------------------------
+-- 7. Detectar correos electrónicos con anomalías estructurales
+-- ---------------------------------------------------------------------
+CREATE OR REPLACE FUNCTION correo_valido() RETURNS TRIGGER AS $$
+BEGIN
+    IF NEW.Correo IS NULL
+       OR btrim(NEW.Correo) = ''
+       OR NEW.Correo <> btrim(NEW.Correo)
+       OR NEW.Correo ~ '[[:space:]]'
+       OR NEW.Correo ~ '\.\.'
+       OR NEW.Correo !~ '^[A-Za-z0-9.!#$%&''*+/=?^_`{|}~-]+@([A-Za-z0-9-]+\.)+[A-Za-z]{2,}$'
+       OR NEW.Correo ~ '(^\.|\.@|@\.)'
+    THEN
+        RAISE EXCEPTION 'Correo inválido: "%".', NEW.Correo;
+    END IF;
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+DROP TRIGGER IF EXISTS correo_validot ON Correo;
+CREATE TRIGGER correo_validot
+BEFORE INSERT OR UPDATE OF Correo ON Correo
+FOR EACH ROW EXECUTE FUNCTION correo_valido();
+
+
+-- ---------------------------------------------------------------------
+-- 8. Alerta de inventario crítico (< 10 unidades)
+-- ---------------------------------------------------------------------
+CREATE OR REPLACE FUNCTION fn_inventario_critico()
+RETURNS TRIGGER AS $$
+BEGIN
+    IF OLD.Stock >= 10 AND NEW.Stock < 10 THEN
+        RAISE NOTICE
+        'ALERTA: Inventario crítico. Producto ID: %, Stock anterior: %, Stock actual: %',
+        NEW.Producto_ID, OLD.Stock, NEW.Stock;
+    END IF;
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+DROP TRIGGER IF EXISTS trg_inventario_critico ON Contiene;
+CREATE TRIGGER trg_inventario_critico
+BEFORE UPDATE OF Stock ON Contiene
+FOR EACH ROW
+EXECUTE FUNCTION fn_inventario_critico();
+
+
+-- ---------------------------------------------------------------------
+-- 9. Descontar stock al concretar una compra
+-- ---------------------------------------------------------------------
+CREATE OR REPLACE FUNCTION fn_descontar_stock()
+RETURNS TRIGGER AS $$
+DECLARE
+    v_stock INTEGER;
+    v_id INTEGER;
+BEGIN
+    SELECT Stock, IDContiene INTO v_stock, v_id
+    FROM Contiene
+    WHERE Producto_ID = NEW.Producto_ID
+      AND (NEW.Variante_ID IS NULL OR Variante_ID = NEW.Variante_ID)
+    ORDER BY Stock DESC LIMIT 1
+    FOR UPDATE;
+
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'El producto % no tiene registro de inventario', NEW.Producto_ID;
+    END IF;
+
+    IF NEW.Cantidad <= 0 THEN
+        RAISE EXCEPTION 'La cantidad comprada debe ser mayor que cero';
+    END IF;
+
+    IF v_stock >= NEW.Cantidad THEN
+        UPDATE Contiene
+        SET Stock = Stock - NEW.Cantidad
+        WHERE IDContiene = v_id;
+    ELSE
+        RAISE EXCEPTION 'Stock insuficiente. Disponible: %, solicitado: %', v_stock, NEW.Cantidad;
+    END IF;
+
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+DROP TRIGGER IF EXISTS trg_descontar_stock ON Compra;
+CREATE TRIGGER trg_descontar_stock
+AFTER INSERT ON Compra
+FOR EACH ROW
+EXECUTE FUNCTION fn_descontar_stock();
+
+
+-- ---------------------------------------------------------------------
+-- 10. Aumentar stock al concretar una devolución aprobada
+-- ---------------------------------------------------------------------
+CREATE OR REPLACE FUNCTION fn_aumentar_stock()
+RETURNS TRIGGER AS $$
+DECLARE
+    v_cant INTEGER;
+BEGIN
+    SELECT Cantidad INTO v_cant FROM Devolucion
+    WHERE IDDevolucion = NEW.Devolucion_ID AND Estado = 'Aprobada';
+    IF NOT FOUND THEN RETURN NEW; END IF;
+    UPDATE Contiene
+    SET Stock = Stock + v_cant
+    WHERE IDContiene = (SELECT IDContiene FROM Contiene WHERE Producto_ID = NEW.Producto_ID
+                        ORDER BY IDContiene LIMIT 1);
+
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'No existe inventario para el producto %', NEW.Producto_ID;
+    END IF;
+
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+DROP TRIGGER IF EXISTS trg_aumentar_stock ON Devuelve;
+CREATE TRIGGER trg_aumentar_stock
+AFTER INSERT ON Devuelve
+FOR EACH ROW
+EXECUTE FUNCTION fn_aumentar_stock();
+
+
+-- ---------------------------------------------------------------------
+-- 11. Ocultar ofertas de productos con stock 0 (sin ALTER TABLE)
+-- ---------------------------------------------------------------------
+CREATE OR REPLACE FUNCTION fn_ocultar_producto_sin_stock()
+RETURNS TRIGGER AS $$
+DECLARE
+    v_stock_total INT;
+    v_prod_id     INT;
+BEGIN
+    v_prod_id := COALESCE(NEW.Producto_ID, OLD.Producto_ID);
+
+    SELECT COALESCE(SUM(Stock), 0)
+    INTO v_stock_total
+    FROM Contiene
+    WHERE Producto_ID = v_prod_id;
+
+    IF v_stock_total <= 0 THEN
+        UPDATE Rebaja SET Activo = FALSE WHERE Producto_ID = v_prod_id;
+    ELSE
+        UPDATE Rebaja r SET Activo = TRUE
+        WHERE r.Producto_ID = v_prod_id AND NOT r.Activo
+          AND NOT EXISTS (SELECT 1 FROM Rebaja r2
+                          JOIN Oferta o2 ON o2.IDOferta = r2.Oferta_ID
+                          JOIN Oferta o  ON o.IDOferta  = r.Oferta_ID
+                          WHERE r2.Producto_ID = v_prod_id AND r2.Oferta_ID <> r.Oferta_ID
+                            AND o2.FechaInicio <= o.FechaFin AND o2.FechaFin >= o.FechaInicio);
+    END IF;
+
+    RETURN COALESCE(NEW, OLD);
+END;
+$$ LANGUAGE plpgsql;
+
+DROP TRIGGER IF EXISTS trg_ocultar_producto_sin_stock ON Contiene;
+CREATE TRIGGER trg_ocultar_producto_sin_stock
+AFTER INSERT OR UPDATE OF Stock OR DELETE ON Contiene
+FOR EACH ROW
+EXECUTE FUNCTION fn_ocultar_producto_sin_stock();
+
+
+-- ---------------------------------------------------------------------
+-- 12 & 13 & 26 UNIFICADOS: Cálculo automático y auditoría numérica de Venta
+-- (Evita conflictos entre IVA, Descuento y TotalConIVA)
+-- ---------------------------------------------------------------------
+CREATE OR REPLACE FUNCTION fn_calcular_y_auditar_venta()
+RETURNS TRIGGER AS $$
+DECLARE
+    v_iva_calculado   INTEGER;
+    v_total_esperado  INTEGER;
+BEGIN
+    IF NEW.TotalSinIVA IS NULL OR NEW.TotalSinIVA < 0 THEN
+        RAISE EXCEPTION 'El campo TotalSinIVA no puede ser NULL ni negativo';
+    END IF;
+
+    NEW.Descuento := COALESCE(NEW.Descuento, 0);
+    v_iva_calculado := ROUND(NEW.TotalSinIVA * 0.19);
+
+    -- Si IVA viene NULL o 0 en inserción, lo calcula automáticamente
+    IF NEW.IVA IS NULL OR (TG_OP = 'INSERT' AND NEW.IVA = 0 AND NEW.TotalSinIVA > 0) THEN
+        NEW.IVA := v_iva_calculado;
+    END IF;
+
+    v_total_esperado := NEW.TotalSinIVA + NEW.IVA - NEW.Descuento;
+
+    -- Si TotalConIVA viene en 0 al insertar, lo autocalcula; si viene con un monto distinto, audita consistencia
+    IF TG_OP = 'INSERT' AND (NEW.TotalConIVA IS NULL OR NEW.TotalConIVA = 0) THEN
+        NEW.TotalConIVA := v_total_esperado;
+    ELSIF NEW.TotalConIVA <> v_total_esperado THEN
+        RAISE EXCEPTION
+          'ERROR DE AUDITORÍA Venta %: TotalConIVA=% pero TotalSinIVA(%) + IVA(%) - Descuento(%) = %',
+          NEW.IDVenta, NEW.TotalConIVA, NEW.TotalSinIVA, NEW.IVA, NEW.Descuento, v_total_esperado;
+    END IF;
+
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+DROP TRIGGER IF EXISTS trg_calcular_total_factura_v2 ON Venta;
+DROP TRIGGER IF EXISTS trg_validar_consistencia_venta ON Venta;
+DROP TRIGGER IF EXISTS trg_auditoria_venta ON Venta;
+CREATE TRIGGER trg_calcular_y_auditar_venta
+BEFORE INSERT OR UPDATE ON Venta
+FOR EACH ROW
+EXECUTE FUNCTION fn_calcular_y_auditar_venta();
+
+
+-- ---------------------------------------------------------------------
+-- 14. Validación y corrección del Dígito Verificador del RUT (Módulo 11)
+-- ---------------------------------------------------------------------
+CREATE OR REPLACE FUNCTION fn_validar_corregir_rut()
+RETURNS TRIGGER AS $$
+DECLARE
+    v_rut_limpio    TEXT;
+    v_cuerpo        TEXT;
+    v_dv_ingresado  CHAR(1);
+    v_dv_calculado  CHAR(1);
+    v_suma          INTEGER := 0;
+    v_multiplicador INTEGER := 2;
+    v_resto         INTEGER;
+    i               INTEGER;
+BEGIN
+    v_rut_limpio := UPPER(REPLACE(REPLACE(REPLACE(TRIM(NEW.RUN), '.', ''), '-', ''), ' ', ''));
+
+    IF LENGTH(v_rut_limpio) < 2 OR v_rut_limpio !~ '^[0-9]+[0-9K]$' THEN
+        RAISE EXCEPTION 'El formato del RUT ingresado no es válido: %', NEW.RUN;
+    END IF;
+
+    v_cuerpo := LEFT(v_rut_limpio, LENGTH(v_rut_limpio) - 1);
+    v_dv_ingresado := RIGHT(v_rut_limpio, 1);
+
+    FOR i IN REVERSE LENGTH(v_cuerpo)..1 LOOP
+        v_suma := v_suma + SUBSTRING(v_cuerpo FROM i FOR 1)::INTEGER * v_multiplicador;
+        v_multiplicador := v_multiplicador + 1;
+        IF v_multiplicador > 7 THEN
+            v_multiplicador := 2;
+        END IF;
+    END LOOP;
+
+    v_resto := 11 - (v_suma % 11);
+    IF v_resto = 11 THEN
+        v_dv_calculado := '0';
+    ELSIF v_resto = 10 THEN
+        v_dv_calculado := 'K';
+    ELSE
+        v_dv_calculado := v_resto::TEXT;
+    END IF;
+
+    IF v_dv_ingresado <> v_dv_calculado THEN
+        RAISE NOTICE 'El RUT % tiene DV incorrecto. Se corregirá a %-%', NEW.RUN, v_cuerpo, v_dv_calculado;
+    END IF;
+
+    NEW.RUN := v_cuerpo || '-' || v_dv_calculado;
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+DROP TRIGGER IF EXISTS trg_validar_corregir_rut ON Usuario;
+CREATE TRIGGER trg_validar_corregir_rut
+BEFORE INSERT OR UPDATE ON Usuario
+FOR EACH ROW
+EXECUTE FUNCTION fn_validar_corregir_rut();
+
+
+-- ---------------------------------------------------------------------
+-- 15. Registro automático de FechaVenta (sin ALTER TABLE)
+-- ---------------------------------------------------------------------
+CREATE OR REPLACE FUNCTION fn_registrar_fecha_venta()
+RETURNS TRIGGER AS $$
+BEGIN
+    IF NEW.FechaVenta IS NULL THEN
+        NEW.FechaVenta := CURRENT_TIMESTAMP;
+    END IF;
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+DROP TRIGGER IF EXISTS trg_registrar_fecha_venta ON Venta;
+CREATE TRIGGER trg_registrar_fecha_venta
+BEFORE INSERT ON Venta
+FOR EACH ROW
+EXECUTE FUNCTION fn_registrar_fecha_venta();
+
+
+-- ---------------------------------------------------------------------
+-- 16. Impedir eliminación de clientes con compras pendientes o < 60 días
+-- ---------------------------------------------------------------------
+CREATE OR REPLACE FUNCTION fn_impedir_eliminacion_cliente()
+RETURNS TRIGGER AS $$
+DECLARE
+    v_compra_pendiente BOOLEAN;
+    v_ultima_compra    DATE;
+BEGIN
+    SELECT EXISTS (
+        SELECT 1
+        FROM vw_compra c
+        LEFT JOIN Requiere r ON r.Venta_ID = c.Venta_ID
+        LEFT JOIN Despacho d ON d.IDSeguimiento = r.Despacho_ID
+        WHERE c.Cliente_ID = OLD.Usuario_ID
+          AND (r.Despacho_ID IS NULL OR d.EstadoEnvio <> 'Entregado')
+    ) INTO v_compra_pendiente;
+
+    SELECT MAX(c.Fecha::DATE) INTO v_ultima_compra
+    FROM vw_compra c
+    WHERE c.Cliente_ID = OLD.Usuario_ID;
+
+    IF v_compra_pendiente OR v_ultima_compra >= CURRENT_DATE - 60 THEN
+        RAISE EXCEPTION
+            'No se puede eliminar al cliente %: tiene una compra sin entregar o realizada en los últimos 60 días.',
+            OLD.Usuario_ID;
+    END IF;
+
+    RETURN OLD;
+END;
+$$ LANGUAGE plpgsql;
+
+DROP TRIGGER IF EXISTS trg_impedir_eliminacion_cliente ON Cliente;
+CREATE TRIGGER trg_impedir_eliminacion_cliente
+BEFORE DELETE ON Cliente
+FOR EACH ROW
+EXECUTE FUNCTION fn_impedir_eliminacion_cliente();
+
+
+-- ---------------------------------------------------------------------
+-- 17. Control de cantidades negativas en inventario
+-- ---------------------------------------------------------------------
+CREATE OR REPLACE FUNCTION fn_validar_stock()
+RETURNS TRIGGER AS $$
+BEGIN
+    IF NEW.Stock < 0 THEN
+        RAISE EXCEPTION 'Stock insuficiente para el producto % en el inventario %.',
+            NEW.Producto_ID, NEW.Inventario_ID;
+    END IF;
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+DROP TRIGGER IF EXISTS trg_validar_stock ON Contiene;
+CREATE TRIGGER trg_validar_stock
+BEFORE INSERT OR UPDATE OF Stock ON Contiene
+FOR EACH ROW
+EXECUTE FUNCTION fn_validar_stock();
+
+
+-- ---------------------------------------------------------------------
+-- 18. Impedir modificación de facturas/boletas Pagadas o Entregadas
+-- ---------------------------------------------------------------------
+CREATE OR REPLACE FUNCTION fn_impedir_modificacion_venta()
+RETURNS TRIGGER AS $$
+DECLARE
+    v_entregada BOOLEAN;
+BEGIN
+    SELECT EXISTS (
+        SELECT 1
+        FROM Requiere r
+        JOIN Despacho d ON d.IDSeguimiento = r.Despacho_ID
+        WHERE r.Venta_ID = OLD.IDVenta
+          AND d.EstadoEnvio = 'Entregado'
+    ) INTO v_entregada;
+
+    IF OLD.EstadoPago = 'Pagada' OR v_entregada THEN
+        RAISE EXCEPTION 'No se puede modificar la venta %: ya está pagada o entregada.', OLD.IDVenta;
+    END IF;
+
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+DROP TRIGGER IF EXISTS trg_impedir_modificacion_venta ON Venta;
+CREATE TRIGGER trg_impedir_modificacion_venta
+BEFORE UPDATE ON Venta
+FOR EACH ROW
+EXECUTE FUNCTION fn_impedir_modificacion_venta();
+
+
+-- ---------------------------------------------------------------------
+-- 19. Ciclo de vida de Cotizaciones (15d vigencia, +2% semanal, 45d borrar)
+-- ---------------------------------------------------------------------
+CREATE OR REPLACE FUNCTION fn_asignar_validez_cotizacion()
+RETURNS TRIGGER AS $$
+BEGIN
+    IF NEW.Validez IS NULL THEN
+        NEW.Validez := NEW.Fecha + INTERVAL '15 days';
+    END IF;
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+DROP TRIGGER IF EXISTS trg_validez_cotizacion ON Cotizacion;
+CREATE TRIGGER trg_validez_cotizacion
+BEFORE INSERT ON Cotizacion
+FOR EACH ROW
+EXECUTE FUNCTION fn_asignar_validez_cotizacion();
+
+CREATE OR REPLACE FUNCTION fn_mantenimiento_cotizaciones()
+RETURNS TRIGGER AS $$
+BEGIN
+    DELETE FROM Cotizacion
+    WHERE Fecha < CURRENT_DATE - INTERVAL '45 days';
+
+    UPDATE Cotizacion
+    SET Precio = ROUND(Precio * 1.02),
+        fecha_ultimo_ajuste = CURRENT_DATE
+    WHERE Fecha < CURRENT_DATE - INTERVAL '15 days'
+      AND COALESCE(fecha_ultimo_ajuste, Validez) <= CURRENT_DATE - INTERVAL '7 days';
+
+    RETURN NULL;
+END;
+$$ LANGUAGE plpgsql;
+
+DROP TRIGGER IF EXISTS trg_limpieza_cotizacion ON Cotizacion;
+CREATE TRIGGER trg_limpieza_cotizacion
+AFTER INSERT ON Cotizacion
+FOR EACH STATEMENT
+EXECUTE FUNCTION fn_mantenimiento_cotizaciones();
+
+
+-- ---------------------------------------------------------------------
+-- 20. Verificar disponibilidad de stock al añadir a Cotiza o Compra
+-- ---------------------------------------------------------------------
+CREATE OR REPLACE FUNCTION fn_verificar_disponibilidad()
+RETURNS TRIGGER AS $$
+DECLARE
+    v_stock_disponible INTEGER := 0;
+BEGIN
+    SELECT COALESCE(SUM(Stock), 0)
+    INTO v_stock_disponible
+    FROM Contiene
+    WHERE Producto_ID = NEW.Producto_ID;
+
+    IF NEW.Cantidad > v_stock_disponible THEN
+        RAISE WARNING 'ADVERTENCIA DE STOCK: Se solicitan % unidades del producto %, pero solo hay % disponibles.',
+                      NEW.Cantidad, NEW.Producto_ID, v_stock_disponible;
+    END IF;
+
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+DROP TRIGGER IF EXISTS trg_verificar_disponibilidad_cotiza ON Cotiza;
+CREATE TRIGGER trg_verificar_disponibilidad_cotiza
+BEFORE INSERT OR UPDATE ON Cotiza
+FOR EACH ROW
+EXECUTE FUNCTION fn_verificar_disponibilidad();
+
+DROP TRIGGER IF EXISTS trg_verificar_disponibilidad_compra ON Compra;
+CREATE TRIGGER trg_verificar_disponibilidad_compra
+BEFORE INSERT OR UPDATE ON Compra
+FOR EACH ROW
+EXECUTE FUNCTION fn_verificar_disponibilidad();
+
+
+-- ---------------------------------------------------------------------
+-- 21. Validación masiva de RUTs (Módulo 11)
+-- ---------------------------------------------------------------------
+CREATE OR REPLACE FUNCTION fn_validar_ruts_masivo()
+RETURNS VOID AS $$
+DECLARE
+    r               RECORD;
+    v_rut_limpio    TEXT;
+    v_cuerpo_str    TEXT;
+    v_dv_ingresado  CHAR(1);
+    v_rut_cuerpo    BIGINT;
+    v_suma          INTEGER;
+    v_multiplicador INTEGER;
+    v_resto         INTEGER;
+    v_dv_calculado  CHAR(1);
+    v_digito        INTEGER;
+    v_total_errores INTEGER := 0;
+BEGIN
+    FOR r IN SELECT RUN, Nombre1, Apellido1 FROM Usuario LOOP
+        v_rut_limpio   := replace(replace(trim(r.RUN), '.', ''), ' ', '');
+        v_cuerpo_str   := split_part(v_rut_limpio, '-', 1);
+        v_dv_ingresado := UPPER(split_part(v_rut_limpio, '-', 2));
+
+        IF v_cuerpo_str ~ '^\d+$' AND length(v_dv_ingresado) = 1 THEN
+            v_rut_cuerpo := v_cuerpo_str::BIGINT;
+            v_suma := 0;
+            v_multiplicador := 2;
+
+            WHILE v_rut_cuerpo > 0 LOOP
+                v_digito := (v_rut_cuerpo % 10)::INTEGER;
+                v_suma := v_suma + (v_digito * v_multiplicador);
+                v_rut_cuerpo := v_rut_cuerpo / 10;
+                v_multiplicador := v_multiplicador + 1;
+                IF v_multiplicador > 7 THEN
+                    v_multiplicador := 2;
+                END IF;
+            END LOOP;
+
+            v_resto := 11 - (v_suma % 11);
+            IF v_resto = 11 THEN
+                v_dv_calculado := '0';
+            ELSIF v_resto = 10 THEN
+                v_dv_calculado := 'K';
+            ELSE
+                v_dv_calculado := v_resto::TEXT;
+            END IF;
+
+            IF v_dv_ingresado <> v_dv_calculado THEN
+                v_total_errores := v_total_errores + 1;
+                RAISE WARNING 'ADVERTENCIA [RUT INCORRECTO]: Usuario % % (RUN: %). DV Ingresado: "%", DV Esperado: "%".',
+                              r.Nombre1, r.Apellido1, r.RUN, v_dv_ingresado, v_dv_calculado;
+            END IF;
+        ELSE
+            v_total_errores := v_total_errores + 1;
+            RAISE WARNING 'ADVERTENCIA [FORMATO INVÁLIDO]: Usuario % % registrado con RUN no válido: "%".',
+                          r.Nombre1, r.Apellido1, r.RUN;
+        END IF;
+    END LOOP;
+
+    RAISE NOTICE 'Auditoría masiva de RUTs finalizada. Total advertencias: %', v_total_errores;
+END;
+$$ LANGUAGE plpgsql;
+
+
+-- ---------------------------------------------------------------------
+-- 22 & 23. Descuento del 5% por 45 días a clientes inactivos por 6 meses
+-- ---------------------------------------------------------------------
+CREATE OR REPLACE FUNCTION descuento() RETURNS TRIGGER AS $$
+DECLARE
+    ult_compras INTEGER;
+    v_cli VARCHAR(10);
+    v_fecha TIMESTAMP;
+    v_estado VARCHAR(20);
+
+BEGIN
+    SELECT Cliente_ID, FechaVenta, EstadoPago INTO v_cli, v_fecha, v_estado FROM Venta WHERE IDVenta = NEW.Venta_ID;
+    SELECT COUNT(*) INTO ult_compras
+    FROM vw_compra c
+    WHERE c.Cliente_ID = v_cli
+      AND c.Fecha >= v_fecha - INTERVAL '6 months'
+      AND c.Venta_ID <> NEW.Venta_ID;
+
+    IF ult_compras > 0 THEN
+        RETURN NEW;
+    END IF;
+
+    IF EXISTS (
+        SELECT 1 FROM Cliente cl
+        WHERE cl.Usuario_ID = v_cli
+          AND cl.Descuento > 0
+          AND cl.FechaDescuento IS NOT NULL
+          AND cl.FechaDescuento + INTERVAL '45 days' >= v_fecha::DATE
+    ) THEN
+        RETURN NEW;
+    ELSIF EXISTS (
+        SELECT 1 FROM Cliente cl
+        WHERE cl.Usuario_ID = v_cli
+          AND cl.Descuento > 0
+          AND cl.FechaDescuento IS NOT NULL
+          AND cl.FechaDescuento + INTERVAL '45 days' < v_fecha::DATE
+    ) THEN
+        UPDATE Cliente SET Descuento = 0, FechaDescuento = NULL WHERE Usuario_ID = v_cli;
+        RETURN NEW;
+    END IF;
+
+    UPDATE Cliente
+    SET Descuento = 0.05,
+        FechaDescuento = v_fecha::DATE
+    WHERE Usuario_ID = v_cli;
+
+    RAISE NOTICE 'Descuento del 5%% aplicado al cliente % por 6 meses sin compras.', v_cli;
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+DROP TRIGGER IF EXISTS descuentot ON Compra;
+CREATE TRIGGER descuentot
+BEFORE INSERT ON Compra
+FOR EACH ROW
+EXECUTE FUNCTION descuento();
+
+
+-- ---------------------------------------------------------------------
+-- 24. Mostrar ofertas vigentes al modificar Rebaja
+-- ---------------------------------------------------------------------
+CREATE OR REPLACE FUNCTION mostrar_ofertas_vigentes_trigger()
+RETURNS TRIGGER AS $$
+DECLARE
+    respuesta RECORD;
+BEGIN
+    FOR respuesta IN (
+        SELECT p.Nombre AS Nombre_Producto,
+               p.Precio AS Precio_Original,
+               r.Precio AS Precio_Oferta_Actual
+        FROM Producto p
+        JOIN Rebaja r ON p.IDBien = r.Producto_ID
+        JOIN Oferta o ON r.Oferta_ID = o.IDOferta
+        WHERE statement_timestamp() BETWEEN o.FechaInicio AND o.FechaFin
+        LIMIT 10
+    )
+    LOOP
+        RAISE NOTICE 'Producto: % | Original: % | Actual: %',
+            respuesta.Nombre_Producto, respuesta.Precio_Original, respuesta.Precio_Oferta_Actual;
+    END LOOP;
+    RETURN NULL;
+END;
+$$ LANGUAGE plpgsql;
+
+DROP TRIGGER IF EXISTS trg_mostrar_ofertas_vigentes ON Rebaja;
+CREATE TRIGGER trg_mostrar_ofertas_vigentes
+AFTER INSERT OR UPDATE OR DELETE ON Rebaja
+FOR EACH STATEMENT
+EXECUTE FUNCTION mostrar_ofertas_vigentes_trigger();
+
+
+-- ---------------------------------------------------------------------
+-- 25. Listar servicios no contratados en el mes tras nueva contratación
+-- ---------------------------------------------------------------------
+CREATE OR REPLACE FUNCTION fn_servicios_no_contratados()
+RETURNS TRIGGER AS $$
+DECLARE
+    v_total INTEGER;
+    v_cli VARCHAR(10);
+    v_fecha TIMESTAMP;
+    v_estado VARCHAR(20);
+
+BEGIN
+    SELECT Cliente_ID, FechaVenta, EstadoPago INTO v_cli, v_fecha, v_estado FROM Venta WHERE IDVenta = NEW.Venta_ID;
+    SELECT COUNT(*) INTO v_total
+    FROM Servicio s
+    WHERE NOT EXISTS (
+        SELECT 1
+        FROM vw_adquiere a
+        WHERE a.Servicio_ID = s.IDBien
+          AND EXTRACT(MONTH FROM a.Fecha) = EXTRACT(MONTH FROM v_fecha)
+          AND EXTRACT(YEAR FROM a.Fecha)  = EXTRACT(YEAR FROM v_fecha)
+    );
+
+    RAISE NOTICE 'Servicios no contratados en %/%: %',
+        EXTRACT(MONTH FROM v_fecha), EXTRACT(YEAR FROM v_fecha), v_total;
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+DROP TRIGGER IF EXISTS trg_servicios_no_contratados ON Adquiere;
+CREATE TRIGGER trg_servicios_no_contratados
+AFTER INSERT ON Adquiere
+FOR EACH ROW
+EXECUTE FUNCTION fn_servicios_no_contratados();

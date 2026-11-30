@@ -1,32 +1,61 @@
-using LaguitoLibre.API.Data;
-using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.EntityFrameworkCore;
+using LaguitoLibre.API.Data;
+using LaguitoLibre.API.Common;
+using LaguitoLibre.API.DTOs.Categorias;
 
 namespace LaguitoLibre.API.Controllers;
 
 [ApiController]
-[AllowAnonymous]
-[Route("api/categories")]
-public class CategoriasController : ControllerBase
+[Route("api/categorias")]
+public class CategoriasController : ApiControllerBase
 {
-    private readonly AppDbContext _db;
+    private readonly AppDbContext _context;
 
-    public CategoriasController(AppDbContext db)
+    public CategoriasController(AppDbContext context)
     {
-        _db = db;
+        _context = context;
     }
 
-    // GET /api/categories
     [HttpGet]
-    public async Task<IActionResult> Listar()
+    [AllowAnonymous]
+    public async Task<IActionResult> ObtenerCategorias()
     {
-        var categorias = await _db.Categoria
+        var categorias = await _context.Categoria
             .AsNoTracking()
             .OrderBy(c => c.Nombre)
-            .Select(c => new { id = c.Idcategoria, nombre = c.Nombre, categoriaPadreId = c.CategoriapadreId })
+            .Select(c => new CategoriaResponse
+            {
+                Id = c.Idcategoria,
+                Nombre = c.Nombre,
+                CategoriaPadreId = c.CategoriapadreId
+            })
             .ToListAsync();
 
-        return Ok(categorias);
+        var categoriasPorId = categorias
+            .ToDictionary(c => c.Id);
+
+        var categoriasRaiz = new List<CategoriaResponse>();
+
+        foreach (var categoria in categorias)
+        {
+            if (categoria.CategoriaPadreId.HasValue &&
+                categoriasPorId.TryGetValue(
+                    categoria.CategoriaPadreId.Value,
+                    out var padre))
+            {
+                padre.Subcategorias.Add(categoria);
+            }
+            else
+            {
+                categoriasRaiz.Add(categoria);
+            }
+        }
+
+        return Success(
+            categoriasRaiz,
+            "Categorías obtenidas correctamente."
+        );
     }
 }

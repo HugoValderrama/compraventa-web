@@ -17,11 +17,19 @@ public partial class Despacho
 
     public DateTime? Fechallegada { get; set; }
 
+    public decimal? Ancho { get; set; }
+
+    public decimal? Alto { get; set; }
+
+    public decimal? Fondo { get; set; }
+
+    public decimal? Peso { get; set; }
+
     public int? Costoenvioproyectado { get; set; }
 
     public virtual Direccion Direccion { get; set; } = null!;
 
     public virtual Empresatransporte Empresatransporte { get; set; } = null!;
 
-    public virtual ICollection<Venta> Venta { get; set; } = new List<Venta>();
+    public virtual Requiere? Requiere { get; set; }
 }

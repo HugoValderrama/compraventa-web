@@ -22,7 +22,12 @@ import PedidosPage from "./pages/Pedidos/PedidosPage.jsx";
 import ComprasPage from "./pages/Compras/ComprasPage.jsx";
 import HomePage from "./pages/Home/HomePage.jsx";
 import CatalogoGeneralPage from "./pages/Catalogo/CatalogoGeneralPage.jsx";
+import CatalogoServiciosPage from "./pages/Catalogo/CatalogoServiciosPage.jsx";
+import DetalleServicioPage from "./pages/Catalogo/DetalleServicioPage.jsx";
+import TiendaPublicaPage from "./pages/TiendaPublica/TiendaPublicaPage.jsx";
+import DetalleProductoPage from "./pages/Catalogo/DetalleProductoPage.jsx";
 
+import DevolucionesPage from "./pages/Devoluciones/DevolucionesPage.jsx";
 import ListaDeseosPage from "./pages/ListaDeseos/ListaDeseosPage.jsx";
 import CarritoPage from "./pages/Carrito/CarritoPage.jsx";
 import DireccionEnvioPage from "./pages/Carrito/DireccionEnvioPage.jsx";
@@ -155,6 +160,10 @@ function App() {
                 element={cliente(<MisPreguntasPage />)}
               />
               <Route
+                path="/devoluciones/*"
+                element={cliente(<DevolucionesPage />)}
+              />
+              <Route
                 path="/mis-preguntas/:id"
                 element={cliente(<MisPreguntasPage />)}
               />
@@ -206,7 +215,11 @@ function App() {
               />
               {/* Compartidas */}
 
+              <Route path="/tiendas/:emprendedorId" element={<TiendaPublicaPage />} />
               <Route path="/catalogo" element={<CatalogoGeneralPage />} />
+              <Route path="/catalogo/servicios" element={<CatalogoServiciosPage />} />
+              <Route path="/catalogo/servicios/:id" element={<DetalleServicioPage />} />
+              <Route path="/catalogo/:id" element={<DetalleProductoPage />} />
               <Route path="/categorias" element={<CategoriasPage />} />
               <Route
                 path="/gestion-ventas-pedidos"

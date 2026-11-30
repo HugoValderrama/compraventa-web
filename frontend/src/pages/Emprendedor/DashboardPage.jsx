@@ -1,17 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Navigate } from 'react-router-dom';
+import { Navigate, Link as RouterLink } from 'react-router-dom';
 import { Alert, Box, Button, Skeleton, Stack, Typography } from '@mui/material';
 import Pantalla from '../Productos/Pantalla';
 import SelectorPeriodo from '../../components/molecules/dashboard/SelectorPeriodo';
 import KpisVentas from '../../components/organisms/dashboard/KpisVentas';
-import GraficoVentas from '../../components/organisms/dashboard/GraficoVentas';
+import GraficoVentas from './GraficoVentasApi';
 import AlertaStockCritico from '../../components/organisms/dashboard/AlertaStockCritico';
-import PedidosPanel from '../../components/organisms/dashboard/PedidosPanel';
+import PagosDashboard from './PagosDashboard';
 import TopProductos from '../../components/organisms/dashboard/TopProductos';
 import PendientesPanel from '../../components/organisms/dashboard/PendientesPanel';
 import AccesosRapidos from '../../components/organisms/dashboard/AccesosRapidos';
 import { useAuth } from '../../context/AuthContext';
-import { getDashboard } from '../../mocks/dashboard';
+import { getDashboard } from '../../services/dashboardApi';
 
 // Escritorio: 12 columnas. Móvil: una columna con este orden:
 // alerta de stock, KPI, gráfico, pendientes, pedidos, top productos, accesos.
@@ -61,17 +61,22 @@ export default function DashboardPage() {
   const [redirigir, setRedirigir] = useState(null);
   const solicitud = useRef(0);
 
+  const controlador = useRef(null);
+
   const cargar = useCallback(async () => {
+    controlador.current?.abort();
+    const nueva = new AbortController();
+    controlador.current = nueva;
     const actual = solicitud.current + 1;
     solicitud.current = actual;
     setEstado('cargando');
     try {
-      const respuesta = await getDashboard(periodo);
-      if (actual !== solicitud.current) return; // llegó una respuesta de un periodo anterior
+      const respuesta = await getDashboard(periodo, { signal: nueva.signal });
+      if (nueva.signal.aborted || actual !== solicitud.current) return; // llegó una respuesta de un periodo anterior
       setDatos(respuesta);
       setEstado('listo');
     } catch (err) {
-      if (actual !== solicitud.current) return;
+      if (nueva.signal.aborted || actual !== solicitud.current) return;
       if (err.codigo === 401) setRedirigir('/login');
       else if (err.codigo === 403) setRedirigir('/');
       else setEstado('error');
@@ -80,6 +85,7 @@ export default function DashboardPage() {
 
   useEffect(() => {
     cargar();
+    return () => controlador.current?.abort();
   }, [cargar]);
 
   if (redirigir) return <Navigate to={redirigir} replace />;
@@ -114,6 +120,8 @@ export default function DashboardPage() {
         </Alert>
       )}
 
+      {estado === 'listo' && datos && <Alert severity="info" sx={{ mb: 3 }}>Ventas pagadas del periodo en CLP, antes de restar devoluciones. {datos.publicaciones.productosPublicados} productos y {datos.publicaciones.serviciosPublicados} servicios publicados. <Button component={RouterLink} to={`/tiendas/${encodeURIComponent(usuario.id)}`}>Ver mi tienda pública</Button></Alert>}
+
       {estado === 'listo' && datos && (
         <Box sx={REJILLA}>
           <Box sx={celda(12, 2)}>
@@ -129,7 +137,7 @@ export default function DashboardPage() {
           </Box>
 
           <Box sx={celda(7, 5)}>
-            <PedidosPanel porEstado={datos.pedidosPorEstado} recientes={datos.pedidosRecientes} />
+            <PagosDashboard porEstado={datos.pagosPorEstado} recientes={datos.pedidosRecientes} />
           </Box>
 
           <Box sx={celda(5, 6)}>

@@ -1,108 +1,85 @@
-import { useEffect, useState } from "react";
+import { useState, useEffect } from "react";
 import Box from "@mui/material/Box";
-import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
+import TextField from "@mui/material/TextField";
 
-function NameField({ onValidityChange }) {
-  const [nombre, setNombre] = useState("");
+function NameField({ onValidityChange, onChange }) {
+    const [nombresInput, setNombresInput] = useState("");
+    const [apellidosInput, setApellidosInput] = useState("");
 
-  // Solo letras (incluyendo tildes y ñ) y espacios
-  const formatoNombre = /^[A-Za-zÁÉÍÓÚáéíóúÑñÜü\s]+$/;
-
-  const nombreValido =
-    nombre.trim().length >= 2 &&
-    formatoNombre.test(nombre);
     useEffect(() => {
-  if (onValidityChange) {
-    onValidityChange(nombreValido);
-  }
-}, [nombreValido, onValidityChange]);
+        // Limpiar espacios múltiples y separar en primero y segundo
+        const partesNombres = nombresInput.trim().split(/\s+/).filter(Boolean);
+        const partesApellidos = apellidosInput.trim().split(/\s+/).filter(Boolean);
 
-  const mostrarValidacion = nombre.length > 0;
+        const nombre1 = partesNombres[0] || "";
+        const nombre2 = partesNombres.slice(1).join(" ") || ""; // Soporta 2 o más nombres
+        const apellido1 = partesApellidos[0] || "";
+        const apellido2 = partesApellidos.slice(1).join(" ") || "";
 
-  
+        // Validar: al menos 1 nombre y 1 apellido de mínimo 2 letras (solo letras y espacios)
+        const soloLetras = /^[a-zA-ZáéíóúÁÉÍÓÚñÑüÜ\s]+$/;
+        const esValido =
+            nombre1.length >= 2 &&
+            apellido1.length >= 2 &&
+            soloLetras.test(nombresInput.trim()) &&
+            soloLetras.test(apellidosInput.trim());
 
-const handleChange = (event) => {
-  const nuevoNombre = event.target.value;
+        onValidityChange?.(esValido);
 
-  // No permitir espacios al inicio
-  if (nuevoNombre.startsWith(" ")) {
-    return;
-  }
+        onChange?.({
+            nombre1,
+            nombre2,
+            apellido1,
+            apellido2,
+        });
+    }, [nombresInput, apellidosInput, onValidityChange, onChange]);
 
-  // Permitir letras, tildes, ñ y espacios
-  const soloLetras = /^[A-Za-zÁÉÍÓÚáéíóúÑñÜü ]*$/;
+    return (
+        <Box sx={{ display: "flex", flexDirection: "column", gap: "22px" }}>
+            {/* Campo Nombres */}
+            <Box>
+                <Typography
+                    sx={{ color: "#808080", fontSize: "14px", fontWeight: "bold", marginBottom: "8px" }}
+                >
+                    Nombres
+                </Typography>
+                <TextField
+                    fullWidth
+                    placeholder="Ej: Juan Pablo"
+                    value={nombresInput}
+                    onChange={(e) => setNombresInput(e.target.value)}
+                    sx={{
+                        "& .MuiOutlinedInput-root": {
+                            borderRadius: "8px",
+                            backgroundColor: "#FFFFFF",
+                        },
+                    }}
+                />
+            </Box>
 
-  if (!soloLetras.test(nuevoNombre)) {
-    return;
-  }
-
-  setNombre(nuevoNombre);
-};
-
-
-
-  return (
-    <Box sx={{ width: "100%" }}>
-      <Box
-        sx={{
-          display: "flex",
-          justifyContent: "space-between",
-          alignItems: "center",
-          marginBottom: "8px",
-        }}
-      >
-        <Typography
-          sx={{
-            color: "#808080",
-            fontSize: "14px",
-            fontWeight: "bold",
-          }}
-        >
-          Nombre completo
-        </Typography>
-
-        {mostrarValidacion && (
-          <Typography
-            sx={{
-              color: nombreValido ? "green" : "#FF0000",
-              fontSize: "13px",
-              fontWeight: "bold",
-            }}
-          >
-            {nombreValido ? "Nombre válido ✓" : "Nombre inválido"}
-          </Typography>
-        )}
-      </Box>
-
-      <TextField
-        value={nombre}
-        onChange={handleChange}
-        fullWidth
-        variant="outlined"
-        placeholder="Ej: Pablo González"
-        sx={{
-          "& .MuiOutlinedInput-root": {
-            height: "50px",
-            backgroundColor: "#FFFFFF",
-            borderRadius: "8px",
-
-            "& fieldset": {
-              borderColor: "#D9D9D9",
-            },
-
-            "&:hover fieldset": {
-              borderColor: "#B5B0B0",
-            },
-
-            "&.Mui-focused fieldset": {
-              borderColor: "#62A7F5",
-            },
-          },
-        }}
-      />
-    </Box>
-  );
+            {/* Campo Apellidos */}
+            <Box>
+                <Typography
+                    sx={{ color: "#808080", fontSize: "14px", fontWeight: "bold", marginBottom: "8px" }}
+                >
+                    Apellidos
+                </Typography>
+                <TextField
+                    fullWidth
+                    placeholder="Ej: Pérez González"
+                    value={apellidosInput}
+                    onChange={(e) => setApellidosInput(e.target.value)}
+                    sx={{
+                        "& .MuiOutlinedInput-root": {
+                            borderRadius: "8px",
+                            backgroundColor: "#FFFFFF",
+                        },
+                    }}
+                />
+            </Box>
+        </Box>
+    );
 }
 
 export default NameField;

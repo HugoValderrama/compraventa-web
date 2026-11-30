@@ -49,7 +49,7 @@ function PhoneField({ onValidityChange, onChange }) {
             ? "Ingresa los 8 dígitos de tu celular"
             : telefonoValido
               ? "Teléfono válido ✓"
-              : "Ejemplo: +56 9 1234 5678"
+              : ""
         }
         slotProps={{
           input: {
