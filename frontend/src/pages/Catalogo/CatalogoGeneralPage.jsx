@@ -5,9 +5,11 @@ import {
   Box,
   Button,
   Chip,
+  CircularProgress,
   Container,
   MenuItem,
   Paper,
+  Pagination,
   Rating,
   Snackbar,
   Stack,
@@ -17,16 +19,21 @@ import {
 } from '@mui/material'
 import TopNavBar from '../../components/organisms/TopNavBar'
 import {
-  CLAVE_PRODUCTOS,
   actualizarFiltro,
-  cargarCatalogo,
-  filtrarProductos,
+  construirConsulta,
+  consultarCatalogo,
   leerFiltros,
   limpiarFiltros,
-  obtenerCategorias,
   pesos,
+  recordarProductosConsultados,
 } from './catalogo.js'
-import { cargarDeseos, guardarDeseo, quitarDeseo, suscribirDeseos } from '../ListaDeseos/listaDeseos.js'
+import {
+  cargarDeseos,
+  guardarDeseoApi,
+  obtenerDeseosApi,
+  quitarDeseoApi,
+  suscribirDeseos,
+} from '../ListaDeseos/listaDeseos.js'
 import { agregarAlCarrito, cargarCarrito, suscribirCarrito } from '../Carrito/carrito.js'
 
 // Coloca este archivo y catalogo.js juntos en src/pages/Catalogo/.
@@ -56,7 +63,7 @@ function ImagenProducto({ producto }) {
   )
 }
 
-function TarjetaProducto({ producto, guardado, onGuardar, deseosDeshabilitados, onAgregar, carritoDeshabilitado }) {
+function TarjetaProducto({ producto, guardado, onGuardar, deseosDeshabilitados, onAgregar, carritoDeshabilitado, volverA }) {
   const tieneDescuento = producto.precioAnterior > producto.precio
   const porcentaje = tieneDescuento
     ? Math.round((1 - producto.precio / producto.precioAnterior) * 100)
@@ -113,7 +120,12 @@ function TarjetaProducto({ producto, guardado, onGuardar, deseosDeshabilitados, 
         <Typography variant="body2" sx={{ pt: 1, color: producto.stock > 0 ? '#24713B' : '#B3261E', fontWeight: 600 }}>
           {producto.stock > 0 ? 'Disponible' : 'Sin stock'}
         </Typography>
-        <Button fullWidth variant="contained" disabled={producto.stock === 0 || carritoDeshabilitado} onClick={() => onAgregar(producto.id)} sx={{ textTransform: 'none' }}>
+        <Button fullWidth component={RouterLink} to={'/catalogo/' + producto.id} state={{ desde: volverA }}
+          variant="outlined" aria-label={'Ver detalle de ' + producto.nombre} sx={{ textTransform: 'none' }}>
+          Ver detalle
+        </Button>
+        {producto.tieneVariantes && <Typography variant="caption">Disponible en distintas variantes</Typography>}
+        <Button fullWidth variant="contained" disabled={producto.stock === 0 || producto.tieneVariantes || carritoDeshabilitado} onClick={() => onAgregar(producto.id)} sx={{ textTransform: 'none' }}>
           Agregar al carrito
         </Button>
         <Button
@@ -137,7 +149,7 @@ function TarjetaProducto({ producto, guardado, onGuardar, deseosDeshabilitados, 
   )
 }
 
-function PanelFiltros({ filtros, categorias, onCambiar, onLimpiar, activos, deshabilitado }) {
+export function PanelFiltros({ filtros, categorias, onCambiar, onLimpiar, activos, deshabilitado }) {
   return (
     <Paper component="aside" aria-label="Filtros del catálogo" elevation={0} sx={{ p: 2.5, alignSelf: 'start', position: { md: 'sticky' }, top: 24 }}>
       <Stack spacing={2.5}>
@@ -149,11 +161,13 @@ function PanelFiltros({ filtros, categorias, onCambiar, onLimpiar, activos, desh
           size="small"
           fullWidth
           value={filtros.categoria}
-          onChange={(event) => onCambiar('categoria', event.target.value)}
+          onChange={(event) => onCambiar('categoriaId', event.target.value)}
+          error={Boolean(filtros.errores.categoria)}
+          helperText={filtros.errores.categoria}
           disabled={deshabilitado}
         >
           <MenuItem value="">Todas las categorías</MenuItem>
-          {categorias.map((categoria) => <MenuItem key={categoria} value={categoria}>{categoria}</MenuItem>)}
+          {categorias.map((categoria) => <MenuItem key={categoria.id} value={String(categoria.id)}>{categoria.nombre}</MenuItem>)}
         </TextField>
 
         <Box>
@@ -196,6 +210,9 @@ function PanelFiltros({ filtros, categorias, onCambiar, onLimpiar, activos, desh
           disabled={deshabilitado}
         >
           <MenuItem value="">Todas las calificaciones</MenuItem>
+          {filtros.calificacion > 0 && !Number.isInteger(filtros.calificacion) && (
+            <MenuItem value={filtros.calificacion}>{filtros.calificacion.toLocaleString('es-CL')} estrellas o más</MenuItem>
+          )}
           {[5, 4, 3, 2, 1].map((valor) => (
             <MenuItem key={valor} value={valor}>
               {valor === 5 ? '5 estrellas' : valor + (valor === 1 ? ' estrella o más' : ' estrellas o más')}
@@ -212,28 +229,57 @@ function PanelFiltros({ filtros, categorias, onCambiar, onLimpiar, activos, desh
 }
 
 export default function CatalogoGeneralPage() {
-  const [datos, setDatos] = React.useState(() => cargarCatalogo())
+  const [datos, setDatos] = React.useState({ clave: '', productos: [], categorias: [], total: 0, totalPaginas: 0, error: '' })
+  const [intento, setIntento] = React.useState(0)
   const [deseos, setDeseos] = React.useState(() => cargarDeseos())
   const [carrito, setCarrito] = React.useState(() => cargarCarrito())
   const [avisoDeseos, setAvisoDeseos] = React.useState(null)
   const [parametros, setParametros] = useSearchParams()
   const filtros = leerFiltros(parametros)
-  const visibles = filtrarProductos(datos.productos, filtros)
-  const categorias = obtenerCategorias(datos.productos)
   const filtrosInvalidos = Object.keys(filtros.errores).length > 0
-  const hayFiltros = ['q', 'categoria', 'precioMin', 'precioMax', 'calificacion'].some((campo) => Boolean(parametros.get(campo)))
-  const idsDeseos = new Set(deseos.items.map((item) => item.id))
-
-  // Un enlace con una categoría inexistente permanece seleccionable y muestra cero resultados.
-  if (filtros.categoria && !categorias.includes(filtros.categoria)) categorias.unshift(filtros.categoria)
+  const consulta = filtrosInvalidos ? '' : construirConsulta(filtros)
+  const clave = consulta + '|' + intento
+  const cargando = !filtrosInvalidos && datos.clave !== clave
+  const error = datos.clave === clave ? datos.error : ''
+  const visibles = !cargando && !error && !filtrosInvalidos ? datos.productos : []
+  const categorias = [...datos.categorias]
+  const hayFiltros = Boolean(filtros.q || filtros.categoria || filtros.precioMinTexto || filtros.precioMaxTexto || filtros.calificacion || filtros.orden !== 'recientes' || filtrosInvalidos)
+  const idsDeseos = new Set(deseos.items.flatMap((item) => [String(item.id), String(item.idBien)]))
+  const volverA = '/catalogo' + (parametros.toString() ? '?' + parametros.toString() : '')
 
   React.useEffect(() => {
-    const sincronizar = (event) => {
-      if (event.key === CLAVE_PRODUCTOS || event.key === null) setDatos(cargarCatalogo())
-    }
-    window.addEventListener('storage', sincronizar)
-    return () => window.removeEventListener('storage', sincronizar)
+    obtenerDeseosApi()
+      .then(() => setDeseos(cargarDeseos()))
+      .catch(() => {})
   }, [])
+
+  if (filtros.categoria && !categorias.some((categoria) => String(categoria.id) === filtros.categoria)) {
+    categorias.unshift({ id: filtros.categoria, nombre: 'Categoría ' + filtros.categoria })
+  }
+
+  React.useEffect(() => {
+    if (filtrosInvalidos) return undefined
+    const controlador = new AbortController()
+    let vigente = true
+    // Evita una petición por cada pulsación; los filtros y las páginas los resuelve la API.
+    const temporizador = setTimeout(async () => {
+      try {
+        const pagina = await consultarCatalogo(consulta, { signal: controlador.signal })
+        if (!vigente || controlador.signal.aborted) return
+        recordarProductosConsultados(pagina.productos)
+        setDatos({ ...pagina, clave, error: '' })
+      } catch (fallo) {
+        if (!vigente || controlador.signal.aborted) return
+        setDatos((anteriores) => ({ ...anteriores, clave, productos: [], total: 0, totalPaginas: 0,
+          error: fallo.message || 'No pudimos cargar el catálogo. Intenta nuevamente.' }))
+      }
+    }, 250)
+    return () => {
+      vigente = false
+      clearTimeout(temporizador)
+      controlador.abort()
+    }
+  }, [consulta, clave, filtrosInvalidos])
 
   React.useEffect(() => suscribirDeseos(() => setDeseos(cargarDeseos())), [])
   React.useEffect(() => suscribirCarrito(() => setCarrito(cargarCarrito())), [])
@@ -247,14 +293,27 @@ export default function CatalogoGeneralPage() {
     }
   }
 
-  const alternarDeseo = (id) => {
+  const alternarDeseo = async (id) => {
     try {
-      const actuales = cargarDeseos()
-      if (actuales.error) throw new Error(actuales.error)
-      const guardado = actuales.items.some((item) => item.id === id)
-      setDeseos(guardado ? quitarDeseo(id) : guardarDeseo(id))
-      setAvisoDeseos({ mensaje: guardado ? 'Producto eliminado de tus deseos.' : 'Producto guardado en tus deseos.', severidad: 'success' })
+      const guardado = idsDeseos.has(String(id))
+      const idNumerico = Number(String(id).replace(/^(producto|servicio)-/, ''))
+
+      if (guardado) {
+        await quitarDeseoApi(idNumerico, 'producto')
+      } else {
+        await guardarDeseoApi(idNumerico, 'producto')
+      }
+
+      // Refresca la lista desde PostgreSQL y actualiza el botón
+      await obtenerDeseosApi()
+      setDeseos(cargarDeseos())
+
+      setAvisoDeseos({
+        mensaje: guardado ? 'Producto eliminado de tus deseos.' : 'Producto guardado en tus deseos.',
+        severidad: 'success',
+      })
     } catch (error) {
+      // Si el backend dice que el producto está inactivo o no hay sesión, muestra la alerta roja
       setAvisoDeseos({ mensaje: error.message, severidad: 'error' })
     }
   }
@@ -278,6 +337,9 @@ export default function CatalogoGeneralPage() {
         <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 2, mb: 3 }}>
           <Typography component="h1" variant="h5" sx={{ color: 'white', fontWeight: 700 }}>Catálogo general</Typography>
           <Stack direction="row" sx={{ gap: 1, flexWrap: 'wrap' }}>
+            <Button component={RouterLink} to="/catalogo/servicios" state={{ desde: volverA }} variant="contained" sx={{ bgcolor: 'white', color: '#3026A6', textTransform: 'none' }}>
+              Ver servicios
+            </Button>
             <Button component={RouterLink} to="/carrito" variant="contained" sx={{ bgcolor: 'white', color: '#3026A6', textTransform: 'none' }}>
               {'Mi carrito' + (carrito.error ? '' : ' (' + carrito.items.length + ')')}
             </Button>
@@ -293,13 +355,14 @@ export default function CatalogoGeneralPage() {
         <Paper elevation={0} sx={{ p: 1.5, mb: 3 }}>
           <TextField
             label="Buscar productos"
-            placeholder="Nombre, categoría o vendedor"
+            placeholder="Nombre o descripción"
             type="search"
             size="small"
             fullWidth
             value={filtros.q}
             onChange={(event) => cambiar('q', event.target.value)}
-            disabled={Boolean(datos.error)}
+            error={Boolean(filtros.errores.q)}
+            helperText={filtros.errores.q}
           />
         </Paper>
 
@@ -314,38 +377,71 @@ export default function CatalogoGeneralPage() {
           </Alert>
         )}
 
-        {datos.error ? (
-          <Alert severity="error" action={<Button color="inherit" onClick={() => setDatos(cargarCatalogo())}>Reintentar</Button>}>
-            {datos.error}
-          </Alert>
-        ) : (
           <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '260px minmax(0, 1fr)' }, gap: 3, alignItems: 'start' }}>
             <PanelFiltros filtros={filtros} categorias={categorias} onCambiar={cambiar} onLimpiar={limpiar} activos={hayFiltros} deshabilitado={false} />
 
-            <Box component="section" aria-label="Productos del catálogo" sx={{ minWidth: 0 }}>
-              <Typography aria-live="polite" sx={{ color: 'white', mb: 2 }}>
-                {filtrosInvalidos ? 'Revisa los filtros seleccionados' : visibles.length + (visibles.length === 1 ? ' producto encontrado' : ' productos encontrados')}
-              </Typography>
+            <Box component="section" aria-label="Productos del catálogo" aria-busy={cargando} sx={{ minWidth: 0 }}>
+              <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} sx={{ justifyContent: 'space-between', alignItems: { sm: 'center' }, mb: 2 }}>
+                <Typography aria-live="polite" sx={{ color: 'white' }}>
+                  {filtrosInvalidos ? 'Revisa los filtros seleccionados' : cargando ? 'Cargando productos…' : error ? 'Catálogo no disponible' : datos.total + (datos.total === 1 ? ' producto encontrado' : ' productos encontrados')}
+                </Typography>
+                <Paper elevation={0} sx={{ p: 1, display: 'flex', gap: 1, flexWrap: 'wrap' }}>
+                  <TextField select label="Ordenar por" size="small" value={filtros.orden}
+                    onChange={(event) => cambiar('orden', event.target.value)}
+                    error={Boolean(filtros.errores.orden)} sx={{ minWidth: 155 }}>
+                    <MenuItem value="recientes">Más recientes</MenuItem>
+                    <MenuItem value="precio_asc">Menor precio</MenuItem>
+                    <MenuItem value="precio_desc">Mayor precio</MenuItem>
+                    <MenuItem value="calificacion_desc">Mejor calificación</MenuItem>
+                    <MenuItem value="nombre_asc">Nombre</MenuItem>
+                  </TextField>
+                  <TextField select label="Por página" size="small" value={filtros.tamanoPagina}
+                    onChange={(event) => cambiar('tamanoPagina', event.target.value)} sx={{ minWidth: 100 }}>
+                    {[...new Set([12, 24, 48, 100, filtros.tamanoPagina])].sort((a, b) => a - b)
+                      .map((cantidad) => <MenuItem key={cantidad} value={cantidad}>{cantidad}</MenuItem>)}
+                  </TextField>
+                </Paper>
+              </Stack>
 
               {filtrosInvalidos ? (
-                <Alert severity="warning">Corrige los filtros indicados para ver los resultados.</Alert>
+                <Alert severity="warning" action={<Button color="inherit" onClick={limpiar}>Limpiar filtros</Button>}>
+                  {[...new Set(Object.values(filtros.errores))].join(' ')}
+                </Alert>
+              ) : cargando ? (
+                <Paper role="status" elevation={0} sx={{ p: 4, display: 'flex', gap: 2, justifyContent: 'center', alignItems: 'center' }}>
+                  <CircularProgress size={26} aria-label="Cargando catálogo" /> Cargando catálogo…
+                </Paper>
+              ) : error ? (
+                <Alert severity="error" action={<Button color="inherit" onClick={() => setIntento((valor) => valor + 1)}>Reintentar</Button>}>
+                  {error}
+                </Alert>
               ) : visibles.length > 0 ? (
                 <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, minmax(0, 1fr))', lg: 'repeat(3, minmax(0, 1fr))' }, gap: 2.5 }}>
                   {visibles.map((producto) => (
-                    <TarjetaProducto key={producto.id} producto={producto} guardado={idsDeseos.has(producto.id)} onGuardar={alternarDeseo} deseosDeshabilitados={Boolean(deseos.error)} onAgregar={agregar} carritoDeshabilitado={Boolean(carrito.error)} />
+                    <TarjetaProducto key={producto.id} producto={producto} guardado={idsDeseos.has(String(producto.id))} onGuardar={alternarDeseo} deseosDeshabilitados={Boolean(deseos.error)} onAgregar={agregar} carritoDeshabilitado={Boolean(carrito.error)} volverA={volverA} />
                   ))}
                 </Box>
               ) : (
                 <Paper elevation={0} sx={{ p: 3 }}>
                   <Typography sx={{ mb: 1 }}>
-                    {datos.productos.length === 0 ? 'Todavía no hay productos publicados.' : 'No encontramos productos que coincidan con los filtros.'}
+                    {datos.total > 0 && filtros.pagina > datos.totalPaginas ? 'Esta página no tiene productos.' : hayFiltros ? 'No encontramos productos que coincidan con los filtros.' : 'Todavía no hay productos publicados.'}
                   </Typography>
                   {hayFiltros && <Button onClick={limpiar} sx={{ textTransform: 'none' }}>Limpiar filtros</Button>}
+                  {filtros.pagina > 1 && <Button onClick={() => cambiar('pagina', 1)} sx={{ textTransform: 'none' }}>Volver a la primera página</Button>}
+                </Paper>
+              )}
+              {!filtrosInvalidos && !cargando && !error && datos.totalPaginas > 1 && filtros.pagina <= datos.totalPaginas && (
+                <Paper elevation={0} sx={{ p: 2, mt: 3, display: 'flex', justifyContent: 'center' }}>
+                  <Pagination count={datos.totalPaginas} page={filtros.pagina}
+                    onChange={(_event, pagina) => cambiar('pagina', pagina)}
+                    siblingCount={0} boundaryCount={1} color="primary" size="small"
+                    getItemAriaLabel={(tipo, pagina, seleccionada) => tipo === 'page'
+                      ? (seleccionada ? 'Página actual, ' : 'Ir a página ') + pagina
+                      : tipo === 'next' ? 'Página siguiente' : tipo === 'previous' ? 'Página anterior' : tipo === 'first' ? 'Primera página' : 'Última página'} />
                 </Paper>
               )}
             </Box>
           </Box>
-        )}
       </Container>
       <Snackbar open={Boolean(avisoDeseos)} autoHideDuration={4000} onClose={() => setAvisoDeseos(null)} anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}>
         <Alert severity={avisoDeseos?.severidad ?? 'success'} variant="filled" onClose={() => setAvisoDeseos(null)}>{avisoDeseos?.mensaje ?? ''}</Alert>

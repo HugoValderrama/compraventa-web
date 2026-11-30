@@ -2,13 +2,16 @@ using System.Security.Claims;
 using System.Text;
 using System.Text.Json.Serialization;
 using LaguitoLibre.API.Data;
+using LaguitoLibre.API.Features.Catalogo;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.IdentityModel.Tokens;
-
+using LaguitoLibre.API.Features.Comunidad;
 var builder = WebApplication.CreateBuilder(args);
 
+<<<<<<< HEAD
 // CORS: orígenes desde la configuración (Cors:AllowedOrigins) o, si no hay, el frontend local de Vite.
 var origins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>();
 if (origins is null || origins.Length == 0)
@@ -24,15 +27,36 @@ builder.Services.AddDbContext<AppDbContext>(o =>
 
 builder.Services.AddControllers().AddJsonOptions(o =>
     o.JsonSerializerOptions.ReferenceHandler = ReferenceHandler.IgnoreCycles);
+=======
+var connectionString =
+    builder.Configuration.GetConnectionString("DefaultConnection");
+
+if (string.IsNullOrWhiteSpace(connectionString))
+    throw new InvalidOperationException(
+        "Falta configurar ConnectionStrings:DefaultConnection.");
+
+builder.Services.AddDbContext<AppDbContext>(
+    options => options.UseNpgsql(connectionString));
+
+builder.Services.AddControllers().AddJsonOptions(options =>
+    options.JsonSerializerOptions.ReferenceHandler =
+        ReferenceHandler.IgnoreCycles);
+>>>>>>> 47eb94c5de9614d2e5e2ac40d355caa4752b1c23
 
 var jwt = builder.Configuration.GetSection("Jwt");
-var signingKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwt["Key"]!));
+var jwtKey = jwt["Key"];
 
-builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
-.AddJwtBearer(o =>
-{
-    o.TokenValidationParameters = new TokenValidationParameters
+if (string.IsNullOrWhiteSpace(jwtKey))
+    throw new InvalidOperationException("Falta configurar Jwt:Key.");
+
+var signingKey =
+    new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtKey));
+
+builder.Services
+    .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+    .AddJwtBearer(options =>
     {
+<<<<<<< HEAD
         ValidateIssuer = true,
         ValidIssuer = jwt["Issuer"],
         ValidateAudience = true,
@@ -47,9 +71,47 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
 });
 builder.Services.AddAuthorization();
 
+=======
+        options.TokenValidationParameters = new TokenValidationParameters
+        {
+            ValidateIssuer = true,
+            ValidIssuer = jwt["Issuer"],
+            ValidateAudience = true,
+            ValidAudience = jwt["Audience"],
+            ValidateIssuerSigningKey = true,
+            IssuerSigningKey = signingKey,
+            ValidateLifetime = true,
+            ClockSkew = TimeSpan.FromMinutes(1),
+            RoleClaimType = ClaimTypes.Role,
+            NameClaimType = ClaimTypes.NameIdentifier
+        };
+    });
+
+builder.Services.AddAuthorization();
+
+var origins = builder.Configuration
+    .GetSection("Cors:AllowedOrigins")
+    .Get<string[]>() ?? [];
+
+builder.Services.AddCors(options =>
+    options.AddPolicy("Front", policy =>
+        policy.WithOrigins(origins)
+            .AllowAnyHeader()
+            .AllowAnyMethod()));
+
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddProblemDetails();
+builder.Services.Configure<RouteHandlerOptions>(
+    options => options.ThrowOnBadRequest = false);
+>>>>>>> 47eb94c5de9614d2e5e2ac40d355caa4752b1c23
 builder.Services.AddOpenApi();
 
+// Primero se crea app.
 var app = builder.Build();
+
+// Después se utiliza.
+app.UseExceptionHandler();
+app.UseStatusCodePages();
 
 if (app.Environment.IsDevelopment())
 {
@@ -74,6 +136,14 @@ app.UseStaticFiles(new StaticFileOptions
 app.UseCors("Frontend");   // antes de autenticación y autorización
 app.UseAuthentication();
 app.UseAuthorization();
-app.MapControllers();
 
+<<<<<<< HEAD
+=======
+app.MapControllers();
+app.MapProductosPublicos();
+app.MapServiciosPublicos();
+app.MapComunidadPublica();
+
+
+>>>>>>> 47eb94c5de9614d2e5e2ac40d355caa4752b1c23
 app.Run();

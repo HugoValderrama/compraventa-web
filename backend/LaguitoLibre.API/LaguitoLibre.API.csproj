@@ -9,7 +9,12 @@
 
   <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.15" />
+<<<<<<< HEAD
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.0">
+=======
+
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.*">
+>>>>>>> 47eb94c5de9614d2e5e2ac40d355caa4752b1c23
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
       <PrivateAssets>all</PrivateAssets>
     </PackageReference>
@@ -20,7 +25,11 @@
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.*" />
     <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.*" />
     <PackageReference Include="BCrypt.Net-Next" Version="4.0.3" />
+<<<<<<< HEAD
     <PackageReference Include="System.Security.Cryptography.Pkcs" Version="11.0.0" />
+=======
+    <PackageReference Include="QuestPDF" Version="2026.9.2" />
+>>>>>>> 47eb94c5de9614d2e5e2ac40d355caa4752b1c23
   </ItemGroup>
 
 </Project>

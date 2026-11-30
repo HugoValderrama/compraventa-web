@@ -13,7 +13,7 @@ export function soloDigitos(valor, maximo) {
 }
 
 export function formatearNumeroTarjeta(valor) {
-  return soloDigitos(valor, 19).replace(/(.{4})(?=.)/g, '$1 ')
+  return soloDigitos(valor, 16).replace(/(.{4})(?=.)/g, '$1 ')
 }
 
 export function formatearVencimiento(valor) {
@@ -21,28 +21,14 @@ export function formatearVencimiento(valor) {
   return digitos.length > 2 ? digitos.slice(0, 2) + '/' + digitos.slice(2) : digitos
 }
 
-function luhn(numero) {
-  let suma = 0
-  let duplicar = false
-  for (let i = numero.length - 1; i >= 0; i--) {
-    let digito = Number(numero[i])
-    if (duplicar) {
-      digito *= 2
-      if (digito > 9) digito -= 9
-    }
-    suma += digito
-    duplicar = !duplicar
-  }
-  return suma % 10 === 0
-}
 
 export function validarFormularioPago(metodo, datos, fecha = new Date()) {
   if (!Object.values(METODOS_PAGO).includes(metodo)) return { metodo: 'Selecciona un método de pago.' }
   if (metodo === METODOS_PAGO.TRANSFERENCIA) return {}
   const errores = {}
   const { numero = '', vencimiento = '', cvv = '' } = datos ?? {}
-  if (typeof numero !== 'string' || numero !== soloDigitos(numero, 19) || numero.length < 13 || /^0+$/.test(numero) || !luhn(numero)) {
-    errores.numero = 'Revisa el número de tarjeta de prueba.'
+  if (typeof numero !== 'string' || numero !== soloDigitos(numero, 16) || numero.length < 13 || /^0+$/.test(numero)) {
+    errores.numero = 'Ingresa un número de tarjeta válido (13 a 16 dígitos).'
   }
   if (typeof vencimiento !== 'string' || vencimiento !== soloDigitos(vencimiento, 4) || vencimiento.length !== 4) {
     errores.vencimiento = 'Ingresa una fecha con formato MM/AA.'
@@ -65,14 +51,17 @@ export function cargarContextoPago(almacenamiento) {
   const catalogo = cargarCatalogo(almacenamiento)
   const envio = cargarDirecciones(almacenamiento)
   const resumen = resumirCarrito(carrito.items, catalogo.productos)
-  const direccion = envio.direcciones.find((item) => item.id === envio.seleccionadaId) ?? null
+  const direccion = envio.direcciones.find(
+      (item) => String(item.id) === String(envio.seleccionadaId)
+  ) ?? null
   const error = carrito.error || catalogo.error || envio.error || (
-    !resumen.puedeContinuar
-      ? resumen.lineas.find((linea) => linea.problema)?.problema || 'Revisa los productos y las cantidades del carrito.'
-      : !direccion ? 'Selecciona una dirección de envío antes de continuar.' : ''
+      !resumen.puedeContinuar
+          ? resumen.lineas.find((linea) => linea.problema)?.problema || 'Revisa los productos y las cantidades del carrito.'
+          : !direccion ? 'Selecciona una dirección de envío antes de continuar.' : ''
   )
   return { direccion, resumen, error }
 }
+
 
 // Solo prueba de interfaz. No inicia transacciones, no crea órdenes y no escribe en almacenamiento.
 export function prepararRevisionPago(metodo, datos, almacenamiento, fecha) {

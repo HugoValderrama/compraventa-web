@@ -34,7 +34,7 @@ export default function TopProductos({ productos }) {
               <ListItemButton
                 key={producto.productoId}
                 component={RouterLink}
-                to={`/productos/${producto.productoId}`}
+                to={`/catalogo/${producto.productoId}`}
                 divider
                 sx={{ gap: 1 }}
               >
