@@ -4,6 +4,8 @@ import EstadoChip from '../../components/atoms/EstadoChip'
 import { ESTADOS, responderSolicitud } from '../../mocks/cotizacionesRecibidas'
 import { formatearFecha, hoyISO, pesos, sumarDias } from '../../utils/formatos'
 
+const MAX_DIAS_VALIDEZ = 90
+
 function validarMonto(valor) {
   if (valor === '') return 'Campo obligatorio.'
   const n = Number(valor)
@@ -16,17 +18,16 @@ function validarMonto(valor) {
 function validarFecha(valor) {
   if (!valor) return 'Campo obligatorio.'
   if (valor <= hoyISO()) return 'La fecha debe ser posterior a hoy.'
+  if (valor > sumarDias(MAX_DIAS_VALIDEZ)) return `La validez no puede superar ${MAX_DIAS_VALIDEZ} días.`
   return ''
 }
 
-function validar(v) {
-  const errores = {
-    precioTotal: validarMonto(v.precioTotal),
-    envio: validarMonto(v.envio),
-    entregaEstimada: validarFecha(v.entregaEstimada),
-    validaHasta: validarFecha(v.validaHasta),
-    detalle: v.detalle.trim() ? '' : 'Describe el detalle de tu propuesta.',
-  }
+// Un precio por ítem (precio_0, precio_1, ...) más la fecha de validez.
+function validar(v, items) {
+  const errores = { validaHasta: validarFecha(v.validaHasta) }
+  items.forEach((_, i) => {
+    errores[`precio_${i}`] = validarMonto(v[`precio_${i}`])
+  })
   return Object.fromEntries(Object.entries(errores).filter(([, msg]) => msg))
 }
 
@@ -69,13 +70,11 @@ function Dato({ etiqueta, valor }) {
 }
 
 function Formulario({ solicitud, onRespondida }) {
-  const [valores, setValores] = useState({
-    precioTotal: '',
-    entregaEstimada: '',
-    envio: '',
+  // Cada precio parte con el valor actual de la cotización
+  const [valores, setValores] = useState(() => ({
     validaHasta: sumarDias(15),
-    detalle: '',
-  })
+    ...Object.fromEntries(solicitud.items.map((item, i) => [`precio_${i}`, String(item.precioUnitario)])),
+  }))
   const [errores, setErrores] = useState({})
   const [errorEnvio, setErrorEnvio] = useState('')
   const [enviando, setEnviando] = useState(false)
@@ -89,41 +88,39 @@ function Formulario({ solicitud, onRespondida }) {
   }
 
   const campo = (nombre) => ({
-  value: valores[nombre],
-  onChange: cambiar(nombre),
-  error: Boolean(errores[nombre]),
-  helperText: errores[nombre],
-  disabled: enviando,
-  fullWidth: true,
-  required: true,
+    value: valores[nombre],
+    onChange: cambiar(nombre),
+    error: Boolean(errores[nombre]),
+    helperText: errores[nombre],
+    disabled: enviando,
+    fullWidth: true,
+    required: true,
   })
 
-  const montosValidos = !validarMonto(valores.precioTotal) && !validarMonto(valores.envio)
-  const totalVivo = montosValidos ? Number(valores.precioTotal) + Number(valores.envio) : 0
+  const preciosValidos = solicitud.items.every((_, i) => !validarMonto(valores[`precio_${i}`]))
+  const totalVivo = preciosValidos
+    ? solicitud.items.reduce((suma, item, i) => suma + item.cantidad * Number(valores[`precio_${i}`]), 0)
+    : 0
 
   const enviar = async (event) => {
     event.preventDefault()
     if (enviando) return
 
-    const encontrados = validar(valores)
+    const encontrados = validar(valores, solicitud.items)
     setErrores(encontrados)
     if (Object.keys(encontrados).length) return
-
-    console.log('[CotizacionesRecibidas] Formulario capturado:', {
-      solicitudId: solicitud.id,
-      ...valores,
-    })
 
     setEnviando(true)
     setErrorEnvio('')
 
     try {
       const actualizada = await responderSolicitud(solicitud.id, {
-        precioTotal: Number(valores.precioTotal),
-        entregaEstimada: valores.entregaEstimada,
-        envio: Number(valores.envio),
         validaHasta: valores.validaHasta,
-        detalle: valores.detalle.trim(),
+        items: solicitud.items.map((item, i) => ({
+          tipo: item.tipo,
+          id: item.id,
+          precioUnitario: Number(valores[`precio_${i}`]),
+        })),
       })
       onRespondida(actualizada)
     } catch (err) {
@@ -133,11 +130,11 @@ function Formulario({ solicitud, onRespondida }) {
   }
 
   return (
-      <Contenedor
-        titulo={`Responder a ${solicitud.cliente.nombre.split(' ')[0]}`}
-        codigo={solicitud.codigo}
-        estado={editable ? null : solicitud.estado}
-      >
+    <Contenedor
+      titulo={`Responder a ${solicitud.cliente.nombre.split(' ')[0]}`}
+      codigo={solicitud.codigo}
+      estado={editable ? null : solicitud.estado}
+    >
       <Typography sx={{ fontStyle: 'italic', overflowWrap: 'anywhere' }}>
         “{solicitud.mensaje}”
       </Typography>
@@ -146,7 +143,7 @@ function Formulario({ solicitud, onRespondida }) {
         <Typography sx={{ fontWeight: 600, mb: 1 }}>Ítems solicitados</Typography>
         <Stack spacing={0.5}>
           {solicitud.items.map((item) => (
-            <Typography key={item.nombre} variant="caption" color="text.secondary">
+            <Typography key={`${item.tipo}-${item.id}`} variant="caption" color="text.secondary">
               {item.nombre} · {item.cantidad} {item.cantidad === 1 ? 'unidad' : 'unidades'} ·{' '}
               {item.ubicacion}
             </Typography>
@@ -155,74 +152,56 @@ function Formulario({ solicitud, onRespondida }) {
       </Box>
 
       {editable ? (
-      <Stack component="form" noValidate onSubmit={enviar} spacing={2}>
-        <Box
-          sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' } }}
-        >
-          <TextField
-            label="Precio total (CLP)"
-            type="number"
-            {...campo('precioTotal')}
-            slotProps={{
-              input: { startAdornment: <InputAdornment position="start">$</InputAdornment> },
-              htmlInput: { min: 0, step: 1 },
-            }}
-          />
-          <TextField
-            label="Entrega estimada"
-            type="date"
-            {...campo('entregaEstimada')}
-            slotProps={{ inputLabel: { shrink: true }, htmlInput: { min: sumarDias(1) } }}
-          />
-          <TextField
-            label="Envío (CLP)"
-            type="number"
-            {...campo('envio')}
-            slotProps={{
-              input: { startAdornment: <InputAdornment position="start">$</InputAdornment> },
-              htmlInput: { min: 0, step: 1 },
-            }}
-          />
-          <TextField
-            label="Válida hasta"
-            type="date"
-            {...campo('validaHasta')}
-            slotProps={{ inputLabel: { shrink: true }, htmlInput: { min: sumarDias(1) } }}
-          />
-        </Box>
+        <Stack component="form" noValidate onSubmit={enviar} spacing={2}>
+          <Typography variant="body2" color="text.secondary">
+            Confirma o ajusta el precio unitario de cada ítem.
+          </Typography>
 
-        <TextField
-          label="Detalle de tu propuesta"
-          multiline
-          minRows={3}
-          {...campo('detalle')}
-          slotProps={{ htmlInput: { maxLength: 500 } }}
-        />
+          <Box
+            sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' } }}
+          >
+            {solicitud.items.map((item, i) => (
+              <TextField
+                key={`${item.tipo}-${item.id}`}
+                label={`${item.nombre} · precio unitario (CLP)`}
+                type="number"
+                {...campo(`precio_${i}`)}
+                slotProps={{
+                  input: { startAdornment: <InputAdornment position="start">$</InputAdornment> },
+                  htmlInput: { min: 0, step: 1 },
+                }}
+              />
+            ))}
 
-        {errorEnvio && <Alert severity="error">{errorEnvio}</Alert>}
+            <TextField
+              label="Válida hasta"
+              type="date"
+              {...campo('validaHasta')}
+              slotProps={{
+                inputLabel: { shrink: true },
+                htmlInput: { min: sumarDias(1), max: sumarDias(MAX_DIAS_VALIDEZ) },
+              }}
+            />
+          </Box>
 
-        <Stack
-          direction="row"
-          sx={{ justifyContent: 'space-between', alignItems: 'center', gap: 2, flexWrap: 'wrap' }}
-        >
-          <Typography sx={{ fontWeight: 700 }}>Total: {pesos(totalVivo)}</Typography>
+          {errorEnvio && <Alert severity="error">{errorEnvio}</Alert>}
 
-          <Button type="submit" variant="contained" disabled={enviando}>
-            {enviando ? 'Enviando…' : 'Enviar cotización'}
-          </Button>
+          <Stack
+            direction="row"
+            sx={{ justifyContent: 'space-between', alignItems: 'center', gap: 2, flexWrap: 'wrap' }}
+          >
+            <Typography sx={{ fontWeight: 700 }}>Total: {pesos(totalVivo)}</Typography>
+
+            <Button type="submit" variant="contained" disabled={enviando}>
+              {enviando ? 'Enviando…' : 'Enviar cotización'}
+            </Button>
+          </Stack>
         </Stack>
-      </Stack>
       ) : respuesta ? (
         <Stack spacing={1.5}>
           <Typography sx={{ fontWeight: 600 }}>Tu respuesta</Typography>
-          <Dato etiqueta="Precio total" valor={pesos(respuesta.precioTotal)} />
-          <Dato etiqueta="Envío" valor={pesos(respuesta.envio)} />
-          <Dato etiqueta="Entrega estimada" valor={formatearFecha(respuesta.entregaEstimada)} />
           <Dato etiqueta="Válida hasta" valor={formatearFecha(respuesta.validaHasta)} />
-          <Dato etiqueta="Detalle de tu propuesta" valor={respuesta.detalle} />
-          <Typography sx={{ fontWeight: 700 }}>
-            Total: {pesos(respuesta.precioTotal + respuesta.envio)}
-          </Typography>
+          <Typography sx={{ fontWeight: 700 }}>Total: {pesos(respuesta.precioTotal)}</Typography>
         </Stack>
       ) : (
         <Alert severity="info">

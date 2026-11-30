@@ -3,6 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom'
 import { Alert, Avatar, Box, Button, Divider, Paper, Snackbar, Stack, Typography } from '@mui/material'
 import EstadoChip from '../../components/atoms/EstadoChip'
 import FilaDato from '../../components/molecules/FilaDato'
+import SolicitarDevolucionDialog from '../../components/organisms/SolicitarDevolucionDialog'
 import { ESTADOS_COMPRA } from '../../mocks/compras'
 import { formatearFecha, pesos } from '../../utils/formatos'
 import PantallaCompras, { SinCompra } from './PantallaCompras'
@@ -13,6 +14,7 @@ export default function CompraDetalle() {
   const navigate = useNavigate()
   const { compra, cargando, error, reintentar } = useCompra(id)
   const [aviso, setAviso] = useState('')
+  const [devolviendo, setDevolviendo] = useState(null) // ítem para el que se pide devolución
 
   const volver = () => navigate('/compras')
 
@@ -81,22 +83,28 @@ export default function CompraDetalle() {
                       </Typography>
 
                       {compra.estado === ESTADOS_COMPRA.ENTREGADO && (
-                        
-<Button
-  variant="contained"
-  sx={{ alignSelf: "flex-end" }}
-  onClick={() => {
-    console.log("[Compras] Calificar producto (pendiente):", {
-      compraId: compra.id,
-      itemId: item.id,
-    });
+                        <Stack direction="row" spacing={1} sx={{ alignSelf: 'flex-end' }}>
+                          {/* Solo con datos reales: la compra debe traer item.productoId (IDBien) y compra.id = IDVenta */}
+                          {item.productoId && (
+                            <Button variant="outlined" onClick={() => setDevolviendo(item)}>
+                              Pedir devolución
+                            </Button>
+                          )}
 
-    setAviso("Próximamente");
-  }}
->
-  Calificar
-</Button>
+                          <Button
+                            variant="contained"
+                            onClick={() => {
+                              console.log('[Compras] Calificar producto (pendiente):', {
+                                compraId: compra.id,
+                                itemId: item.id,
+                              })
 
+                              setAviso('Próximamente')
+                            }}
+                          >
+                            Calificar
+                          </Button>
+                        </Stack>
                       )}
                     </Stack>
                   </Stack>
@@ -138,6 +146,18 @@ export default function CompraDetalle() {
             </Paper>
           </Box>
         </>
+      )}
+
+      {devolviendo && (
+        <SolicitarDevolucionDialog
+          open
+          onClose={() => setDevolviendo(null)}
+          ventaId={compra.id}
+          productoId={devolviendo.productoId}
+          productoNombre={devolviendo.nombre}
+          cantidadMaxima={devolviendo.cantidad}
+          onCreada={(creada) => navigate(`/devoluciones/${creada.id}`)}
+        />
       )}
 
       <Snackbar

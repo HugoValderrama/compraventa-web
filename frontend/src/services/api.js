@@ -1,5 +1,10 @@
 const API_URL = "http://localhost:7173/api";
 
+// Mis endpoints responden { error: "..." }; el login responde { message: "..." }.
+function mensajeDeError(body, status) {
+    return body?.error || body?.message || body?.mensaje || `Error HTTP ${status}`;
+}
+
 export async function apiFetch(endpoint, options = {}) {
     const token = localStorage.getItem("token");
 
@@ -17,7 +22,7 @@ export async function apiFetch(endpoint, options = {}) {
     const body = await response.json().catch(() => null);
 
     if (!response.ok) {
-        const error = new Error(body?.message || body?.mensaje || `Error HTTP ${response.status}`);
+        const error = new Error(mensajeDeError(body, response.status));
         error.codigo = response.status;
         throw error;
     }
@@ -59,6 +64,32 @@ export async function registrar(datos) {
     });
 
     return respuesta?.data ?? respuesta;
+}
+
+// Para los PDF: un enlace normal no envía el token, así que se baja con fetch y se guarda como archivo.
+export async function descargarArchivo(endpoint, nombreArchivo) {
+    const token = localStorage.getItem("token");
+
+    const response = await fetch(`${API_URL}${endpoint}`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+    });
+
+    if (!response.ok) {
+        const body = await response.json().catch(() => null);
+        const error = new Error(mensajeDeError(body, response.status));
+        error.codigo = response.status;
+        throw error;
+    }
+
+    const blob = await response.blob();
+    const url = URL.createObjectURL(blob);
+    const enlace = document.createElement("a");
+    enlace.href = url;
+    enlace.download = nombreArchivo;
+    document.body.appendChild(enlace);
+    enlace.click();
+    enlace.remove();
+    URL.revokeObjectURL(url);
 }
 
 export async function login({ run, password }) {
