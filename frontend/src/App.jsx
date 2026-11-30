@@ -27,6 +27,7 @@ import DetalleServicioPage from "./pages/Catalogo/DetalleServicioPage.jsx";
 import TiendaPublicaPage from "./pages/TiendaPublica/TiendaPublicaPage.jsx";
 import DetalleProductoPage from "./pages/Catalogo/DetalleProductoPage.jsx";
 
+import DevolucionesPage from "./pages/Devoluciones/DevolucionesPage.jsx";
 import ListaDeseosPage from "./pages/ListaDeseos/ListaDeseosPage.jsx";
 import CarritoPage from "./pages/Carrito/CarritoPage.jsx";
 import DireccionEnvioPage from "./pages/Carrito/DireccionEnvioPage.jsx";
@@ -157,6 +158,10 @@ function App() {
               <Route
                 path="/mis-preguntas"
                 element={cliente(<MisPreguntasPage />)}
+              />
+              <Route
+                path="/devoluciones/*"
+                element={cliente(<DevolucionesPage />)}
               />
               <Route
                 path="/mis-preguntas/:id"

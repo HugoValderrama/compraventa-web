@@ -1,3 +1,7 @@
+import { apiFetch } from '../services/api' // ajusta la ruta si api.js está en otra carpeta
+import { pesos } from '../utils/formatos'
+
+// Textos que ya usa la pantalla. El "Cancelada" no existe en la API.
 export const ESTADOS = {
   PENDIENTE: 'Pendiente de respuesta',
   RESPONDIDA: 'Respondida',
@@ -6,104 +10,66 @@ export const ESTADOS = {
   CANCELADA: 'Cancelada',
 }
 
-const SOLICITUDES_EJEMPLO = [
-  {
-    id: '1',
-    codigo: 'C031',
-    fecha: '2026-10-15T10:30:00',
-    estado: ESTADOS.PENDIENTE,
-    cliente: { nombre: 'Lucía Pérez' },
-    titulo: 'Cerámica personalizada',
-    mensaje:
-      'Hola, necesito 12 tazas de cerámica con el logo de mi cafetería. ¿Cuánto tomaría y cuál sería el valor?',
-    items: [
-      { nombre: 'Taza de cerámica personalizada', cantidad: 12, ubicacion: 'Puerto Montt' },
-    ],
-    respuesta: null,
-  },
-  {
-    id: '2',
-    codigo: 'C030',
-    fecha: '2026-10-14T16:45:00',
-    estado: ESTADOS.PENDIENTE,
-    cliente: { nombre: 'Pablo Fuentes' },
-    titulo: 'Taller para 4 personas',
-    mensaje:
-      'Buen día, quisiera reservar un taller de cerámica para 4 personas durante un fin de semana.',
-    items: [
-      { nombre: 'Taller de cerámica (grupo)', cantidad: 4, ubicacion: 'Osorno' },
-    ],
-    respuesta: null,
-  },
-  {
-    id: '3',
-    codigo: 'C029',
-    fecha: '2026-10-10T09:15:00',
-    estado: ESTADOS.RESPONDIDA,
-    cliente: { nombre: 'Camila Soto' },
-    titulo: 'Set de platos artesanales',
-    mensaje: 'Me interesa un set de 6 platos con esmalte azul. ¿Tienen disponibilidad?',
-    items: [{ nombre: 'Plato artesanal esmaltado', cantidad: 6, ubicacion: 'Puerto Varas' }],
-    respuesta: {
-      precioTotal: 54000,
-      entregaEstimada: '2026-11-05',
-      envio: 4500,
-      validaHasta: '2026-10-31',
-      detalle: 'Set de 6 platos esmaltados a mano. Incluye embalaje protegido.',
-    },
-  },
-  {
-    id: '4',
-    codigo: 'C028',
-    fecha: '2026-10-05T12:00:00',
-    estado: ESTADOS.ACEPTADA,
-    cliente: { nombre: 'Diego Navarro' },
-    titulo: 'Jarrones decorativos',
-    mensaje: 'Necesito 2 jarrones medianos para decoración de un local.',
-    items: [{ nombre: 'Jarrón mediano', cantidad: 2, ubicacion: 'Frutillar' }],
-    respuesta: {
-      precioTotal: 38000,
-      entregaEstimada: '2026-10-28',
-      envio: 3000,
-      validaHasta: '2026-10-20',
-      detalle: 'Dos jarrones medianos en color terracota.',
-    },
-  },
-  {
-    id: '5',
-    codigo: 'C027',
-    fecha: '2026-09-20T18:20:00',
-    estado: ESTADOS.EXPIRADA,
-    cliente: { nombre: 'Valentina Rojas' },
-    titulo: 'Macetas para evento',
-    mensaje: 'Busco 20 macetas pequeñas para un evento corporativo.',
-    items: [{ nombre: 'Maceta pequeña', cantidad: 20, ubicacion: 'Puerto Montt' }],
-    respuesta: null,
-  },
-]
-
-const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
-const copiar = (datos) => JSON.parse(JSON.stringify(datos))
-
-let baseDatos = copiar(SOLICITUDES_EJEMPLO)
-
-// Simula la API. Reemplazar por fetch cuando el backend esté listo.
-export async function obtenerSolicitudes() {
-  // TODO: conectar API
-  await delay(500)
-  return copiar(baseDatos)
+// Estado de la API -> estado de la pantalla
+const ESTADO_DESDE_API = {
+  Solicitada: ESTADOS.PENDIENTE,
+  Respondida: ESTADOS.RESPONDIDA,
+  'Aceptada por el cliente': ESTADOS.ACEPTADA,
+  Expirada: ESTADOS.EXPIRADA,
 }
 
-export async function responderSolicitud(id, respuesta) {
-  console.log('[CotizacionesRecibidas] Responder solicitud:', { id, respuesta })
-  // TODO: conectar API
-  await delay(600)
-  const solicitud = baseDatos.find((s) => s.id === id)
-  if (!solicitud) throw new Error('Solicitud no encontrada.')
-  if (solicitud.estado !== ESTADOS.PENDIENTE) {
-    throw new Error('Esta solicitud ya no admite respuesta.')
+// Convierte la cotización de la API a la forma que usan las pantallas.
+function aSolicitud(c) {
+  const items = c.items.map((i) => ({
+    tipo: i.tipo,
+    id: i.id,
+    nombre: i.nombre,
+    cantidad: i.cantidad,
+    precioUnitario: i.precioUnitario,
+    ubicacion: `${pesos(i.precioUnitario)} c/u`, // la API no trae ubicación: se muestra el precio
+  }))
+
+  const estado = ESTADO_DESDE_API[c.estado] ?? c.estado
+  const respondida = estado === ESTADOS.RESPONDIDA || estado === ESTADOS.ACEPTADA
+
+  return {
+    id: String(c.id),
+    codigo: `C${String(c.id).padStart(3, '0')}`,
+    fecha: `${c.fecha}T00:00:00`,
+    estado,
+    cliente: { nombre: c.clienteNombre },
+    titulo: items.length > 1 ? `${items[0].nombre} y ${items.length - 1} más` : (items[0]?.nombre ?? 'Cotización'),
+    mensaje: `Solicita: ${items.map((i) => `${i.cantidad} × ${i.nombre}`).join(', ')}.`,
+    items,
+    total: c.precio,
+    respuesta: respondida
+      ? { precioTotal: c.precio, envio: 0, validaHasta: c.validez }
+      : null,
   }
-  solicitud.estado = ESTADOS.RESPONDIDA
-  solicitud.respuesta = { ...respuesta }
-  return copiar(solicitud)
+}
+
+export async function obtenerSolicitudes() {
+  const lista = await apiFetch('/cotizaciones-recibidas')
+  return lista.map(aSolicitud)
+}
+
+// Días entre hoy y una fecha 'aaaa-mm-dd' (en hora local)
+function diasHasta(iso) {
+  const [a, m, d] = iso.split('-').map(Number)
+  const hoy = new Date()
+  const destino = Date.UTC(a, m - 1, d)
+  const origen = Date.UTC(hoy.getFullYear(), hoy.getMonth(), hoy.getDate())
+  return Math.round((destino - origen) / 86400000)
+}
+
+// respuesta: { validaHasta: 'aaaa-mm-dd', items: [{ tipo, id, precioUnitario }] }
+export async function responderSolicitud(id, respuesta) {
+  const actualizada = await apiFetch(`/cotizaciones-recibidas/${id}/responder`, {
+    method: 'POST',
+    body: JSON.stringify({
+      validezDias: diasHasta(respuesta.validaHasta),
+      items: respuesta.items,
+    }),
+  })
+  return aSolicitud(actualizada)
 }

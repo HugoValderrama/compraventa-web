@@ -1,9 +1,6 @@
 // Datos y reglas del módulo de reportes (/reportes).
-// En memoria: con backend, `cargarVentas` pasa a pedir a la API (idealmente ya filtrado).
-// TODO: conectar API  ->  GET /api/reports/sales?desde=&hasta=&estado=&categoria=
-
-const RETARDO_MS = 300
-const esperar = (ms = RETARDO_MS) => new Promise((resolve) => setTimeout(resolve, ms))
+// Las ventas vienen de la API: GET /api/admin/ventas (el filtrado se hace aquí, en el navegador).
+import { apiFetch } from '../../services/api'
 
 export const TIPOS_REPORTE = ['Ventas'] // otros tipos (productos, clientes) cuando existan sus tablas
 
@@ -14,79 +11,34 @@ export const ESTADOS_REPORTE = [
   { valor: 'Cancelada', etiqueta: 'Canceladas' },
 ]
 
-// Los datos de ejemplo son de agosto a octubre de 2026; por eso el reporte parte en septiembre.
+// Sin fechas: muestra todo el último año que entrega la API.
 export const FILTROS_INICIALES = {
   tipo: 'Ventas',
-  desde: '2026-09-01',
-  hasta: '2026-09-30',
-  estado: 'Finalizada',
+  desde: '',
+  hasta: '',
+  estado: 'Todos',
   categoria: 'Todas',
 }
 
 export const FILTROS_VACIOS = { tipo: 'Ventas', desde: '', hasta: '', estado: 'Todos', categoria: 'Todas' }
 
-const venta = (id, fecha, cliente, total, estado, categoria) => ({ id, fecha, cliente, total, estado, categoria })
+// La API aún no entrega categorías de venta.
+export const CATEGORIAS_REPORTE = []
 
-// Septiembre 2026: 24 ventas finalizadas = $1.248.000 (promedio $52.000), más pendientes y canceladas.
-const VENTAS_MOCK = [
-  venta('V-0207', '2026-08-04', 'Diego Soto', 47000, 'Finalizada', 'Textiles'),
-  venta('V-0208', '2026-08-07', 'Antonia Núñez', 31000, 'Finalizada', 'Joyería artesanal'),
-  venta('V-0209', '2026-08-11', 'Joaquín Reyes', 61000, 'Finalizada', 'Joyería artesanal'),
-  venta('V-0210', '2026-08-11', 'Camila González', 64500, 'Finalizada', 'Cuero y marroquinería'),
-  venta('V-0211', '2026-08-15', 'Valentina Pérez', 24500, 'Cancelada', 'Madera y muebles'),
-  venta('V-0212', '2026-08-17', 'Constanza Díaz', 90000, 'Finalizada', 'Madera y muebles'),
-  venta('V-0213', '2026-08-21', 'Javiera Lagos', 82000, 'Finalizada', 'Cerámicas artesanales'),
-  venta('V-0214', '2026-08-24', 'Sofía Fuentes', 28000, 'Finalizada', 'Madera y muebles'),
-  venta('V-0215', '2026-08-26', 'Matías Rojas', 42000, 'Finalizada', 'Cuero y marroquinería'),
-  venta('V-0216', '2026-08-27', 'Constanza Díaz', 37500, 'Finalizada', 'Madera y muebles'),
-  venta('V-0217', '2026-08-29', 'Francisca Muñoz', 86000, 'Finalizada', 'Alimentos y conservas'),
-  venta('V-0218', '2026-08-31', 'Catalina Leiva', 76000, 'Finalizada', 'Madera y muebles'),
-  venta('V-0219', '2026-09-02', 'Javiera Lagos', 67500, 'Finalizada', 'Decoración del hogar'),
-  venta('V-0220', '2026-09-03', 'Javiera Lagos', 25000, 'Cancelada', 'Cuero y marroquinería'),
-  venta('V-0221', '2026-09-04', 'Benjamín Silva', 65000, 'Cancelada', 'Alimentos y conservas'),
-  venta('V-0222', '2026-09-05', 'Fernanda Tapia', 74000, 'Finalizada', 'Cerámicas artesanales'),
-  venta('V-0223', '2026-09-05', 'Francisca Muñoz', 65000, 'Finalizada', 'Madera y muebles'),
-  venta('V-0224', '2026-09-06', 'Isidora Pinto', 80000, 'Finalizada', 'Textiles'),
-  venta('V-0225', '2026-09-07', 'Camila González', 37500, 'Finalizada', 'Decoración del hogar'),
-  venta('V-0226', '2026-09-07', 'Javiera Lagos', 40000, 'Finalizada', 'Textiles'),
-  venta('V-0227', '2026-09-09', 'Francisca Muñoz', 76000, 'Finalizada', 'Decoración del hogar'),
-  venta('V-0228', '2026-09-09', 'Matías Rojas', 74000, 'Finalizada', 'Alimentos y conservas'),
-  venta('V-0229', '2026-09-11', 'Diego Soto', 37500, 'Finalizada', 'Madera y muebles'),
-  venta('V-0230', '2026-09-12', 'Diego Soto', 25500, 'Finalizada', 'Alimentos y conservas'),
-  venta('V-0231', '2026-09-13', 'Joaquín Reyes', 71500, 'Finalizada', 'Alimentos y conservas'),
-  venta('V-0232', '2026-09-14', 'Sebastián Vera', 54500, 'Finalizada', 'Cerámicas artesanales'),
-  venta('V-0233', '2026-09-15', 'Sofía Fuentes', 30000, 'Finalizada', 'Textiles'),
-  venta('V-0234', '2026-09-16', 'Felipe Castro', 26000, 'Finalizada', 'Joyería artesanal'),
-  venta('V-0235', '2026-09-16', 'Ignacio Araya', 81500, 'Finalizada', 'Alimentos y conservas'),
-  venta('V-0236', '2026-09-16', 'Camila González', 20000, 'Finalizada', 'Decoración del hogar'),
-  venta('V-0237', '2026-09-17', 'Felipe Castro', 65500, 'Finalizada', 'Cuero y marroquinería'),
-  venta('V-0238', '2026-09-19', 'Matías Rojas', 74500, 'Finalizada', 'Textiles'),
-  venta('V-0239', '2026-09-21', 'Tomás Herrera', 33000, 'Finalizada', 'Joyería artesanal'),
-  venta('V-0240', '2026-09-23', 'Sebastián Vera', 20000, 'Finalizada', 'Cuero y marroquinería'),
-  venta('V-0241', '2026-09-27', 'Catalina Leiva', 81500, 'Finalizada', 'Cuero y marroquinería'),
-  venta('V-0242', '2026-09-27', 'Antonia Núñez', 40000, 'Pendiente', 'Decoración del hogar'),
-  venta('V-0243', '2026-09-27', 'Tomás Herrera', 22000, 'Finalizada', 'Cerámicas artesanales'),
-  venta('V-0244', '2026-09-28', 'Antonia Núñez', 72500, 'Pendiente', 'Textiles'),
-  venta('V-0245', '2026-09-29', 'Isidora Pinto', 23000, 'Finalizada', 'Madera y muebles'),
-  venta('V-0246', '2026-09-30', 'Camila González', 45000, 'Pendiente', 'Madera y muebles'),
-  venta('V-0247', '2026-09-30', 'Fernanda Tapia', 90000, 'Pendiente', 'Alimentos y conservas'),
-  venta('V-0248', '2026-09-30', 'Camila González', 68000, 'Finalizada', 'Textiles'),
-  venta('V-0249', '2026-10-03', 'Joaquín Reyes', 57000, 'Finalizada', 'Decoración del hogar'),
-  venta('V-0250', '2026-10-08', 'Joaquín Reyes', 41000, 'Finalizada', 'Cuero y marroquinería'),
-  venta('V-0251', '2026-10-15', 'Catalina Leiva', 52500, 'Cancelada', 'Joyería artesanal'),
-  venta('V-0252', '2026-10-17', 'Antonia Núñez', 46500, 'Finalizada', 'Joyería artesanal'),
-  venta('V-0253', '2026-10-19', 'Francisca Muñoz', 89500, 'Finalizada', 'Cuero y marroquinería'),
-  venta('V-0254', '2026-10-23', 'Javiera Lagos', 83500, 'Pendiente', 'Textiles'),
-  venta('V-0255', '2026-10-25', 'Martín Ortiz', 88500, 'Finalizada', 'Cerámicas artesanales'),
-  venta('V-0256', '2026-10-31', 'Catalina Leiva', 20500, 'Pendiente', 'Cuero y marroquinería'),
-]
-
-export const CATEGORIAS_REPORTE = [...new Set(VENTAS_MOCK.map((v) => v.categoria))].sort((a, b) => a.localeCompare(b, 'es'))
+const ESTADO_DESDE_API = { Pagada: 'Finalizada', Pendiente: 'Pendiente', Cancelada: 'Cancelada' }
 
 // READ
 export async function cargarVentas() {
-  await esperar()
-  return VENTAS_MOCK.map((v) => ({ ...v }))
+  const lista = await apiFetch('/admin/ventas')
+
+  return lista.map((v) => ({
+    id: `V-${String(v.id).padStart(4, '0')}`,
+    fecha: String(v.fecha).slice(0, 10), // '2026-11-29T10:30:00' -> '2026-11-29'
+    cliente: v.cliente,
+    total: v.total,
+    estado: ESTADO_DESDE_API[v.estado] ?? v.estado,
+    categoria: '',
+  }))
 }
 
 /* ------------------------------- Filtros ------------------------------- */

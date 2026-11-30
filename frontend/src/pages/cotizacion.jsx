@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   Navigate,
   Route,
@@ -13,6 +13,7 @@ import {
   Box,
   Button,
   Chip,
+  CircularProgress,
   Container,
   Dialog,
   DialogActions,
@@ -30,51 +31,28 @@ import {
   Typography,
 } from '@mui/material'
 import TopNavBar from '../components/organisms/TopNavBar'
+import { apiFetch, descargarArchivo } from '../services/api'
+import { hoyISO } from '../utils/formatos'
 
-const CLAVE = 'laguito-libre.cotizaciones.v1'
-const DIAS_VIGENCIA = 15
-const FECHA_EN_CHILE = new Intl.DateTimeFormat('en-CA', {
-  timeZone: 'America/Santiago',
-  year: 'numeric',
-  month: '2-digit',
-  day: '2-digit',
-})
-
+// TODO: reemplazar por el catálogo real cuando exista su endpoint.
+// Los id son los de la base de datos; el precio real lo toma el backend.
 const CATALOGO = [
-  {
-    id: 'consultoria-ti',
-    nombre: 'Servicio de consultoría en TI',
-    tipo: 'servicio',
-    precioUnitario: 150000,
-  },
-  {
-    id: 'kit-herramientas',
-    nombre: 'Kit de herramientas Pro (Premium)',
-    tipo: 'producto',
-    precioUnitario: 89900,
-  },
+  { id: 1, nombre: 'Polera Deportiva', tipo: 'producto', precioUnitario: 15000 },
 ]
 
-const CAMBIOS = {
-  Pendiente: ['Respondida', 'Cancelada'],
-  Respondida: ['Aceptada', 'Cancelada'],
-  Aceptada: [],
-  Cancelada: [],
-  Expirada: [],
+// Estado de la API -> estado que muestra la pantalla
+const ESTADO_DESDE_API = {
+  Solicitada: 'Pendiente',
+  Respondida: 'Respondida',
+  'Aceptada por el cliente': 'Aceptada',
+  Expirada: 'Expirada',
 }
 
 const COLORES = {
   Pendiente: 'warning',
   Respondida: 'info',
   Aceptada: 'success',
-  Cancelada: 'error',
   Expirada: 'default',
-}
-
-const ACCIONES = {
-  Respondida: 'Marcar como respondida',
-  Aceptada: 'Aceptar cotización',
-  Cancelada: 'Cancelar cotización',
 }
 
 const pesos = (valor) =>
@@ -84,182 +62,44 @@ const pesos = (valor) =>
     maximumFractionDigits: 0,
   })
 
-function validarDiaISO(dia) {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(dia) || dia.startsWith('0000')) {
-    throw new Error('La fecha de emisión no es válida.')
-  }
-  const instante = new Date(`${dia}T00:00:00.000Z`)
-  if (!Number.isFinite(instante.getTime()) || instante.toISOString().slice(0, 10) !== dia) {
-    throw new Error('La fecha de emisión no es válida.')
-  }
-  return dia
-}
-
-function diaCotizacion(valor) {
-  let instante = valor
-  if (typeof valor === 'string') {
-    const texto = valor.trim()
-    if (/^\d{4}-\d{2}-\d{2}$/.test(texto)) return validarDiaISO(texto)
-
-    const fechaLocal = texto.match(/^(\d{2})([-/])(\d{2})\2(\d{4})$/)
-    if (fechaLocal) return validarDiaISO(`${fechaLocal[4]}-${fechaLocal[3]}-${fechaLocal[1]}`)
-
-    if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})$/i.test(texto)) {
-      throw new Error('La fecha de emisión no es válida.')
-    }
-    validarDiaISO(texto.slice(0, 10))
-    instante = new Date(texto)
-  }
-
-  if (!(instante instanceof Date) || !Number.isFinite(instante.getTime())) {
-    throw new Error('La fecha de emisión no es válida.')
-  }
-  const partes = Object.fromEntries(
-    FECHA_EN_CHILE.formatToParts(instante).map(({ type, value }) => [type, value])
-  )
-  return validarDiaISO(`${partes.year.padStart(4, '0')}-${partes.month}-${partes.day}`)
-}
-
-function fecha(valor) {
-  const [anio, mes, dia] = diaCotizacion(valor).split('-')
+// 'aaaa-mm-dd' -> 'dd-mm-aaaa'
+function fecha(iso) {
+  if (!iso) return ''
+  const [anio, mes, dia] = iso.split('-')
   return `${dia}-${mes}-${anio}`
 }
 
-function conVigencia(cotizacion) {
-  const fechaEmision = diaCotizacion(cotizacion.fechaEmision ?? cotizacion.fechaSolicitud)
-  const expiracion = new Date(`${fechaEmision}T00:00:00.000Z`)
-  // Suma días de calendario, sin depender del horario del navegador.
-  expiracion.setUTCDate(expiracion.getUTCDate() + DIAS_VIGENCIA)
-  const fechaExpiracion = validarDiaISO(expiracion.toISOString().slice(0, 10))
-  return { ...cotizacion, fechaEmision, fechaExpiracion }
+const clave = (item) => `${item.tipo}-${item.id}`
+
+function aCotizacion(c) {
+  return {
+    id: c.id,
+    estado: ESTADO_DESDE_API[c.estado] ?? c.estado,
+    fechaEmision: c.fecha,
+    fechaExpiracion: c.validez,
+    emprendedor: c.emprendedorNombre,
+    items: c.items,
+  }
 }
 
-function estadoVigente(cotizacion, hoy = diaCotizacion(new Date())) {
+// Si ya pasó la fecha de validez se muestra como expirada, aunque el servidor aún no la haya marcado.
+function estadoVigente(cotizacion, hoy = hoyISO()) {
   const puedeExpirar = cotizacion.estado === 'Pendiente' || cotizacion.estado === 'Respondida'
-  return puedeExpirar && hoy >= cotizacion.fechaExpiracion ? 'Expirada' : cotizacion.estado
+  return puedeExpirar && hoy > cotizacion.fechaExpiracion ? 'Expirada' : cotizacion.estado
 }
 
-function conEstadoActualizado(cotizacion, estado, ahora = new Date()) {
-  if (!cotizacion) throw new Error('Cotización no encontrada.')
-  const vigente = estadoVigente(cotizacion, diaCotizacion(ahora))
-  if (vigente === 'Expirada') throw new Error('La cotización expiró y no admite cambios de estado.')
-  if (!CAMBIOS[vigente].includes(estado)) throw new Error('Este cambio de estado no está permitido.')
-  return { ...cotizacion, estado, actualizadaEn: ahora.toISOString() }
-}
-
-function total(items) {
-  return items.reduce((suma, item) => {
+const total = (items) =>
+  items.reduce((suma, item) => {
     const cantidad = Number(item.cantidad)
-
-    return suma + (
-      Number.isSafeInteger(cantidad) && cantidad > 0
-        ? cantidad * item.precioUnitario
-        : 0
-    )
+    return suma + (Number.isFinite(cantidad) && cantidad > 0 ? cantidad * item.precioUnitario : 0)
   }, 0)
-}
-
-function cargar() {
-  try {
-    const texto = window.localStorage.getItem(CLAVE)
-
-    const registros = texto === null
-      ? CATALOGO.map((producto, index) => ({
-          id: String(index + 1),
-          estado: 'Respondida',
-          fechaSolicitud: new Date().toISOString(),
-          observaciones: '',
-          items: [{
-            ...producto,
-            productoId: producto.id,
-            cantidad: 1,
-          }],
-        }))
-      : JSON.parse(texto)
-
-    const invalida = (c) =>
-      !c ||
-      !Object.hasOwn(CAMBIOS, c.estado) ||
-      !(typeof c.id === 'string' ? c.id.trim() : Number.isSafeInteger(c.id)) ||
-      !Array.isArray(c.items) ||
-      !c.items.length ||
-      c.items.some((i) =>
-        !i ||
-        typeof i.nombre !== 'string' ||
-        !i.nombre.trim() ||
-        !Number.isSafeInteger(i.precioUnitario) ||
-        i.precioUnitario < 0 ||
-        !Number.isSafeInteger(Number(i.cantidad)) ||
-        Number(i.cantidad) < 1
-      ) ||
-      !Number.isSafeInteger(total(c.items))
-
-    if (!Array.isArray(registros) || registros.some(invalida)) {
-      throw new Error('Datos inválidos')
-    }
-
-    // Las solicitudes antiguas ya tienen fecha y precios. Se reutilizan sin reemitirlas.
-    const cotizaciones = registros.map(conVigencia)
-    return { cotizaciones, error: '' }
-  } catch {
-    return {
-      cotizaciones: [],
-      error: 'No se pudo leer el historial. Revisa el almacenamiento del navegador antes de continuar.',
-    }
-  }
-}
-
-function emitirCotizacion(seleccion, observaciones, ahora = new Date(), id = crypto.randomUUID()) {
-  if (!Array.isArray(seleccion) || !seleccion.length) {
-    throw new Error('Agrega al menos un producto o servicio a la solicitud.')
-  }
-
-  const nota = observaciones.trim()
-  if (nota.length > 500) throw new Error('Las observaciones pueden tener hasta 500 caracteres.')
-
-  const seleccionados = new Map()
-  for (const item of seleccion) {
-    const cantidad = Number(item.cantidad)
-    if (!Number.isSafeInteger(cantidad) || cantidad < 1) {
-      throw new Error('Las cantidades deben ser números enteros mayores que cero.')
-    }
-    const publicacion = CATALOGO.find((p) => p.id === item.productoId)
-    if (!publicacion) throw new Error('Un producto o servicio seleccionado ya no está disponible.')
-    if (!Number.isSafeInteger(publicacion.precioUnitario) || publicacion.precioUnitario < 0) {
-      throw new Error('No se pudo consultar el precio vigente de una publicación.')
-    }
-
-    const unidades = (seleccionados.get(publicacion.id)?.cantidad ?? 0) + cantidad
-    if (!Number.isSafeInteger(unidades)) throw new Error('La cantidad supera el límite permitido.')
-    // El precio se toma del catálogo al emitir y luego se guarda en la solicitud.
-    seleccionados.set(publicacion.id, {
-      ...publicacion,
-      productoId: publicacion.id,
-      cantidad: unidades,
-    })
-  }
-
-  const items = [...seleccionados.values()]
-  if (!Number.isSafeInteger(total(items))) throw new Error('El total supera el límite permitido.')
-
-  return conVigencia({
-    id,
-    estado: 'Pendiente',
-    fechaSolicitud: ahora.toISOString(),
-    observaciones: nota,
-    items,
-  })
-}
 
 function Pantalla({ children, volver = false }) {
   const navigate = useNavigate()
 
   return (
     <Box sx={{ minHeight: '100vh', bgcolor: '#3026A6' }}>
-      <TopNavBar
-        showBack={volver}
-        onBack={() => navigate('/cotizaciones')}
-      />
+      <TopNavBar showBack={volver} onBack={() => navigate('/cotizaciones')} />
 
       <Container maxWidth="md" sx={{ py: 3 }}>
         {children}
@@ -268,8 +108,9 @@ function Pantalla({ children, volver = false }) {
   )
 }
 
-function Lista({ cotizaciones, error, hoy }) {
+function Lista({ cotizaciones, cargando, error, hoy, onReintentar }) {
   const navigate = useNavigate()
+  const location = useLocation()
 
   return (
     <Pantalla>
@@ -282,60 +123,82 @@ function Lista({ cotizaciones, error, hoy }) {
           Mis cotizaciones
         </Typography>
 
-        <Button
-          variant="contained"
-          disabled={Boolean(error)}
-          onClick={() => navigate('/cotizaciones/nueva')}
-        >
+        <Button variant="contained" onClick={() => navigate('/cotizaciones/nueva')}>
           Solicitar cotización
         </Button>
       </Stack>
 
-      {error && <Alert severity="error">{error}</Alert>}
-
-      {cotizaciones.map((c) => {
-        const estado = estadoVigente(c, hoy)
-        return (
-          <Paper key={c.id} sx={{ p: 2, mb: 2 }}>
-            <Stack spacing={1}>
-              <Typography sx={{ fontWeight: 600 }}>
-                {c.items.map((i) => i.nombre).join(' · ')}
-              </Typography>
-              <Typography variant="body2">
-                Fecha de emisión: {fecha(c.fechaEmision)}
-              </Typography>
-              <Typography variant="body2">
-                Fecha de expiración: {fecha(c.fechaExpiracion)}
-              </Typography>
-              <Typography>
-                Total: {pesos(total(c.items))}
-              </Typography>
-
-              <Stack direction="row" spacing={2} sx={{ justifyContent: 'space-between', alignItems: 'center' }}>
-                <Chip label={estado} color={COLORES[estado]} size="small" />
-                <Button variant="contained" onClick={() => navigate(`/cotizaciones/${c.id}`)}>
-                  Ver detalle
-                </Button>
-              </Stack>
-            </Stack>
-          </Paper>
-        )
-      })}
-
-      {!error && !cotizaciones.length && (
-        <Alert severity="info">
-          Aún no tienes cotizaciones.
+      {location.state?.creada && (
+        <Alert severity="success" sx={{ mb: 2 }}>
+          Solicitud de cotización creada correctamente.
         </Alert>
+      )}
+
+      {cargando && (
+        <Box sx={{ display: 'flex', justifyContent: 'center', py: 6 }}>
+          <CircularProgress aria-label="Cargando cotizaciones" sx={{ color: 'white' }} />
+        </Box>
+      )}
+
+      {error && (
+        <Alert
+          severity="error"
+          action={
+            <Button color="inherit" size="small" onClick={onReintentar}>
+              Reintentar
+            </Button>
+          }
+        >
+          {error}
+        </Alert>
+      )}
+
+      {!cargando &&
+        !error &&
+        cotizaciones.map((c) => {
+          const estado = estadoVigente(c, hoy)
+          return (
+            <Paper key={c.id} sx={{ p: 2, mb: 2 }}>
+              <Stack spacing={1}>
+                <Typography sx={{ fontWeight: 600 }}>
+                  {c.items.map((i) => i.nombre).join(' · ')}
+                </Typography>
+                <Typography variant="body2">Vendedor: {c.emprendedor}</Typography>
+                <Typography variant="body2">Fecha de emisión: {fecha(c.fechaEmision)}</Typography>
+                <Typography variant="body2">
+                  {estado === 'Pendiente' ? 'El vendedor debe responder antes del' : 'Válida hasta el'}{' '}
+                  {fecha(c.fechaExpiracion)}
+                </Typography>
+                <Typography>
+                  {estado === 'Pendiente' ? 'Total estimado' : 'Total'}: {pesos(total(c.items))}
+                </Typography>
+
+                <Stack
+                  direction="row"
+                  spacing={2}
+                  sx={{ justifyContent: 'space-between', alignItems: 'center' }}
+                >
+                  <Chip label={estado} color={COLORES[estado]} size="small" />
+                  <Button variant="contained" onClick={() => navigate(`/cotizaciones/${c.id}`)}>
+                    Ver detalle
+                  </Button>
+                </Stack>
+              </Stack>
+            </Paper>
+          )
+        })}
+
+      {!cargando && !error && !cotizaciones.length && (
+        <Alert severity="info">Aún no tienes cotizaciones.</Alert>
       )}
     </Pantalla>
   )
 }
 
-function Solicitud({ onCrear, errorLectura }) {
+function Solicitud({ onCrear }) {
   const navigate = useNavigate()
   const [producto, setProducto] = useState(null)
   const [items, setItems] = useState([])
-  const [observaciones, setObservaciones] = useState('')
   const [error, setError] = useState('')
   const [enviando, setEnviando] = useState(false)
   const bloqueo = useRef(false)
@@ -347,47 +210,40 @@ function Solicitud({ onCrear, errorLectura }) {
     }
 
     setItems((actuales) => {
-      const existe = actuales.some(
-        (item) => item.productoId === producto.id
-      )
-
-      if (existe) {
+      if (actuales.some((item) => clave(item) === clave(producto))) {
         return actuales.map((item) =>
-          item.productoId === producto.id
-            ? {
-                ...item,
-                cantidad: String((Number(item.cantidad) || 0) + 1),
-              }
+          clave(item) === clave(producto)
+            ? { ...item, cantidad: String((Number(item.cantidad) || 0) + 1) }
             : item
         )
       }
-
-      return [
-        ...actuales,
-        {
-          ...producto,
-          productoId: producto.id,
-          cantidad: '1',
-        },
-      ]
+      return [...actuales, { ...producto, cantidad: '1' }]
     })
 
     setProducto(null)
     setError('')
   }
 
-  const enviar = (event) => {
+  const enviar = async (event) => {
     event.preventDefault()
-
     if (bloqueo.current) return
+
+    if (!items.length) {
+      setError('Agrega al menos un producto o servicio a la solicitud.')
+      return
+    }
+    if (items.some((i) => !Number.isInteger(Number(i.cantidad)) || Number(i.cantidad) < 1)) {
+      setError('Las cantidades deben ser números enteros mayores que cero.')
+      return
+    }
 
     bloqueo.current = true
     setEnviando(true)
 
     try {
-      const nueva = onCrear(items, observaciones)
-
-      navigate(`/cotizaciones/${nueva.id}`, {
+      // Si había ítems de varios vendedores, la API crea una cotización por cada uno.
+      const creadas = await onCrear(items)
+      navigate(creadas.length === 1 ? `/cotizaciones/${creadas[0].id}` : '/cotizaciones', {
         replace: true,
         state: { creada: true },
       })
@@ -404,54 +260,26 @@ function Solicitud({ onCrear, errorLectura }) {
         Solicitud de cotización
       </Typography>
 
-      <Paper
-        component="form"
-        noValidate
-        onSubmit={enviar}
-        sx={{ p: 3 }}
-      >
+      <Paper component="form" noValidate onSubmit={enviar} sx={{ p: 3 }}>
         <Stack spacing={2}>
-          {errorLectura && (
-            <Alert severity="error">{errorLectura}</Alert>
-          )}
-
           <Autocomplete
             options={CATALOGO}
             value={producto}
             getOptionLabel={(p) => p.nombre}
-            isOptionEqualToValue={(a, b) => a.id === b.id}
+            isOptionEqualToValue={(a, b) => clave(a) === clave(b)}
             onChange={(_, value) => setProducto(value)}
-            disabled={enviando || Boolean(errorLectura)}
+            disabled={enviando}
             noOptionsText="No se encontraron productos o servicios"
-            renderInput={(params) => (
-              <TextField
-                {...params}
-                label="Buscar producto o servicio"
-              />
-            )}
+            renderInput={(params) => <TextField {...params} label="Buscar producto o servicio" />}
           />
 
-          <Button
-            type="button"
-            variant="outlined"
-            onClick={agregar}
-            disabled={enviando || Boolean(errorLectura)}
-          >
+          <Button type="button" variant="outlined" onClick={agregar} disabled={enviando}>
             Agregar
           </Button>
 
           {items.map((item) => (
-            <Box
-              key={item.productoId}
-              sx={{
-                p: 2,
-                border: '1px solid #ddd',
-                borderRadius: 1,
-              }}
-            >
-              <Typography sx={{ mb: 1 }}>
-                {item.nombre} · {pesos(item.precioUnitario)} c/u
-              </Typography>
+            <Box key={clave(item)} sx={{ p: 2, border: '1px solid #ddd', borderRadius: 1 }}>
+              <Typography sx={{ mb: 1 }}>{item.nombre}</Typography>
 
               <Stack direction="row" spacing={1}>
                 <TextField
@@ -461,20 +289,13 @@ function Solicitud({ onCrear, errorLectura }) {
                   value={item.cantidad}
                   disabled={enviando}
                   slotProps={{
-                    htmlInput: {
-                      min: 1,
-                      step: 1,
-                      'aria-label': `Cantidad de ${item.nombre}`,
-                    },
+                    htmlInput: { min: 1, step: 1, 'aria-label': `Cantidad de ${item.nombre}` },
                   }}
                   onChange={(event) => {
                     setItems((actuales) =>
                       actuales.map((actual) =>
-                        actual.productoId === item.productoId
-                          ? {
-                              ...actual,
-                              cantidad: event.target.value,
-                            }
+                        clave(actual) === clave(item)
+                          ? { ...actual, cantidad: event.target.value }
                           : actual
                       )
                     )
@@ -485,14 +306,9 @@ function Solicitud({ onCrear, errorLectura }) {
                   type="button"
                   color="error"
                   disabled={enviando}
-                  onClick={() => {
-                    setItems((actuales) =>
-                      actuales.filter(
-                        (actual) =>
-                          actual.productoId !== item.productoId
-                      )
-                    )
-                  }}
+                  onClick={() =>
+                    setItems((actuales) => actuales.filter((actual) => clave(actual) !== clave(item)))
+                  }
                 >
                   Quitar
                 </Button>
@@ -500,40 +316,15 @@ function Solicitud({ onCrear, errorLectura }) {
             </Box>
           ))}
 
-          <TextField
-            label="Observaciones (opcional)"
-            multiline
-            minRows={2}
-            value={observaciones}
-            disabled={enviando}
-            onChange={(event) =>
-              setObservaciones(event.target.value)
-            }
-            slotProps={{ htmlInput: { maxLength: 500 } }}
-          />
-
-          <Typography sx={{ fontWeight: 700 }}>
-            Valor estimado total: {pesos(total(items))}
-          </Typography>
-
           <Typography variant="body2">
-            El vendedor debe confirmar los precios de la solicitud.
-          </Typography>
-
-          <Typography variant="body2" color="text.secondary">
-            El documento tendrá una vigencia de {DIAS_VIGENCIA} días corridos desde su emisión.
+            El vendedor revisará tu solicitud y te responderá con los precios. El valor final puede
+            cambiar.
           </Typography>
 
           {error && <Alert severity="error">{error}</Alert>}
 
-          <Button
-            type="submit"
-            variant="contained"
-            disabled={enviando || Boolean(errorLectura)}
-          >
-            {enviando
-              ? 'Guardando…'
-              : 'Enviar solicitud de cotización'}
+          <Button type="submit" variant="contained" disabled={enviando}>
+            {enviando ? 'Enviando…' : 'Enviar solicitud de cotización'}
           </Button>
         </Stack>
       </Paper>
@@ -541,82 +332,55 @@ function Solicitud({ onCrear, errorLectura }) {
   )
 }
 
-const ESTILO_IMPRESION = `
-  body { margin: 28px; color: #161616; font: 15px/1.45 system-ui, sans-serif; }
-  article { max-width: 900px; margin: 0 auto; overflow-wrap: anywhere; }
-  h2 { margin: 12px 0; font-size: 24px; }
-  dl { display: flex; flex-wrap: wrap; gap: 12px 28px; margin: 16px 0; }
-  dt { font-weight: 700; } dd { margin: 0; }
-  table { width: 100%; border-collapse: collapse; margin-top: 16px; }
-  th, td { padding: 8px; border: 1px solid #aaa; text-align: left; }
-  th { background: #f4f4f4; }
-  td[align="right"], th[align="right"] { text-align: right; }
-  .total-cotizacion { text-align: right; font-weight: 700; }
-  .observaciones-cotizacion { white-space: pre-wrap; }
-  button { padding: 8px 12px; cursor: pointer; }
-  @media print { body { margin: 0; } button { display: none; } thead { display: table-header-group; } tr { break-inside: avoid; } }
-`
-
-function abrirImpresion(elemento, folio) {
-  const ventana = window.open('about:blank', '_blank')
-  if (!ventana) {
-    throw new Error('El navegador bloqueó la ventana de impresión. Habilítala para guardar el PDF.')
-  }
-
-  try {
-    ventana.opener = null
-    const doc = ventana.document
-    doc.documentElement.lang = 'es-CL'
-    doc.title = `Cotización ${folio}`
-    const estilo = doc.createElement('style')
-    estilo.textContent = ESTILO_IMPRESION
-    doc.head.append(estilo)
-
-    const imprimir = doc.createElement('button')
-    imprimir.type = 'button'
-    imprimir.textContent = 'Imprimir / Guardar PDF'
-    imprimir.addEventListener('click', () => ventana.print())
-    doc.body.append(imprimir, doc.importNode(elemento, true))
-    ventana.focus()
-  } catch {
-    ventana.close()
-    throw new Error('No se pudo abrir el documento para imprimir.')
-  }
-}
-
 function DocumentoCotizacion({ cotizacion, estado }) {
-  const hoja = useRef(null)
-  const [errorImpresion, setErrorImpresion] = useState('')
+  const [errorPdf, setErrorPdf] = useState('')
 
-  const handleImprimir = () => {
-    if (!hoja.current) return
-    setErrorImpresion('')
+  const descargar = async () => {
+    setErrorPdf('')
     try {
-      abrirImpresion(hoja.current, cotizacion.id)
-    } catch (error) {
-      setErrorImpresion(error.message)
+      await descargarArchivo(`/cotizaciones/${cotizacion.id}/pdf`, `cotizacion-${cotizacion.id}.pdf`)
+    } catch (err) {
+      setErrorPdf(err.message)
     }
   }
 
   return (
     <Stack spacing={2}>
-      <Paper component="article" ref={hoja} variant="outlined" sx={{ p: { xs: 2, sm: 3 } }}>
+      <Paper component="article" variant="outlined" sx={{ p: { xs: 2, sm: 3 } }}>
         <Typography component="h2" variant="h5" sx={{ fontWeight: 700 }}>
           Documento de cotización
         </Typography>
-        <Typography variant="body2" color="text.secondary" sx={{ overflowWrap: 'anywhere', mt: 0.5 }}>
-          Folio: {cotizacion.id}
+        <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+          N° {cotizacion.id} · Vendedor: {cotizacion.emprendedor}
         </Typography>
 
-        <Box component="dl" sx={{ display: 'flex', flexWrap: 'wrap', columnGap: 4, rowGap: 1.5, my: 2, '& dt': { fontWeight: 700 }, '& dd': { m: 0 } }}>
-          <div><dt>Fecha de emisión</dt><dd>{fecha(cotizacion.fechaEmision)}</dd></div>
-          <div><dt>Fecha de expiración</dt><dd>{fecha(cotizacion.fechaExpiracion)}</dd></div>
-          <div><dt>Estado de la solicitud</dt><dd><Chip label={estado} color={COLORES[estado]} size="small" /></dd></div>
+        <Box
+          component="dl"
+          sx={{
+            display: 'flex',
+            flexWrap: 'wrap',
+            columnGap: 4,
+            rowGap: 1.5,
+            my: 2,
+            '& dt': { fontWeight: 700 },
+            '& dd': { m: 0 },
+          }}
+        >
+          <div>
+            <dt>Fecha de emisión</dt>
+            <dd>{fecha(cotizacion.fechaEmision)}</dd>
+          </div>
+          <div>
+            <dt>{estado === 'Pendiente' ? 'Respuesta del vendedor antes del' : 'Válida hasta'}</dt>
+            <dd>{fecha(cotizacion.fechaExpiracion)}</dd>
+          </div>
+          <div>
+            <dt>Estado de la solicitud</dt>
+            <dd>
+              <Chip label={estado} color={COLORES[estado]} size="small" />
+            </dd>
+          </div>
         </Box>
-
-        <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-          Vigencia: {DIAS_VIGENCIA} días corridos desde la emisión. Valores en pesos chilenos (CLP).
-        </Typography>
 
         <TableContainer>
           <Table size="small" aria-label="Productos y servicios cotizados">
@@ -629,35 +393,39 @@ function DocumentoCotizacion({ cotizacion, estado }) {
               </TableRow>
             </TableHead>
             <TableBody>
-              {cotizacion.items.map((item, indice) => (
-                <TableRow key={`${item.productoId ?? item.id ?? 'item'}:${indice}`}>
+              {cotizacion.items.map((item) => (
+                <TableRow key={clave(item)}>
                   <TableCell component="th" scope="row">{item.nombre}</TableCell>
                   <TableCell align="right">{item.cantidad}</TableCell>
-                  <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>{pesos(item.precioUnitario)}</TableCell>
-                  <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>{pesos(item.precioUnitario * Number(item.cantidad))}</TableCell>
+                  <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>
+                    {pesos(item.precioUnitario)}
+                  </TableCell>
+                  <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>
+                    {pesos(item.precioUnitario * item.cantidad)}
+                  </TableCell>
                 </TableRow>
               ))}
             </TableBody>
           </Table>
         </TableContainer>
 
-        <Typography className="total-cotizacion" sx={{ textAlign: 'right', mt: 2, fontWeight: 700 }}>
-          Total cotizado: {pesos(total(cotizacion.items))}
+        <Typography sx={{ textAlign: 'right', mt: 2, fontWeight: 700 }}>
+          {estado === 'Pendiente' ? 'Total estimado' : 'Total cotizado'}: {pesos(total(cotizacion.items))}
         </Typography>
-
-        {typeof cotizacion.observaciones === 'string' && cotizacion.observaciones && (
-          <Box sx={{ mt: 2 }}>
-            <Typography sx={{ fontWeight: 700 }}>Observaciones</Typography>
-            <Typography className="observaciones-cotizacion" sx={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
-              {cotizacion.observaciones}
-            </Typography>
-          </Box>
+        {estado === 'Pendiente' && (
+          <Typography variant="caption" color="text.secondary" sx={{ display: 'block', textAlign: 'right' }}>
+            Valor referencial, pendiente de confirmación del vendedor.
+          </Typography>
         )}
       </Paper>
 
-      {errorImpresion && <Alert severity="warning" onClose={() => setErrorImpresion('')}>{errorImpresion}</Alert>}
-      <Button type="button" variant="outlined" onClick={handleImprimir} sx={{ alignSelf: 'flex-end' }}>
-        Imprimir / Guardar PDF
+      {errorPdf && (
+        <Alert severity="warning" onClose={() => setErrorPdf('')}>
+          {errorPdf}
+        </Alert>
+      )}
+      <Button type="button" variant="outlined" onClick={descargar} sx={{ alignSelf: 'flex-end' }}>
+        Descargar PDF
       </Button>
     </Stack>
   )
@@ -668,118 +436,83 @@ function DetalleRuta(props) {
   return <Detalle key={id} id={id} {...props} />
 }
 
-function Detalle({
-  id,
-  cotizaciones,
-  errorLectura,
-  onActualizar,
-  hoy,
-}) {
+function Detalle({ id, cotizaciones, cargando, error: errorLectura, onAceptar, hoy }) {
   const location = useLocation()
-  const cotizacion = cotizaciones.find(
-    (c) => String(c.id) === id
-  )
+  const cotizacion = cotizaciones.find((c) => String(c.id) === id)
   const estado = cotizacion ? estadoVigente(cotizacion, hoy) : ''
-  const acciones = CAMBIOS[estado] ?? []
 
-  const [destino, setDestino] = useState(null)
+  const [confirmando, setConfirmando] = useState(false)
+  const [procesando, setProcesando] = useState(false)
   const [mensaje, setMensaje] = useState('')
   const [error, setError] = useState('')
 
-  const confirmar = () => {
+  const confirmar = async () => {
+    setProcesando(true)
     try {
-      onActualizar(id, destino)
-      setMensaje(`Estado actualizado a ${destino}.`)
+      await onAceptar(id)
+      setMensaje('Cotización aceptada.')
       setError('')
     } catch (err) {
       setError(err.message)
+    } finally {
+      setProcesando(false)
+      setConfirmando(false)
     }
-
-    setDestino(null)
   }
 
   return (
     <Pantalla volver>
-      {errorLectura ? (
+      {cargando ? (
+        <Box sx={{ display: 'flex', justifyContent: 'center', py: 6 }}>
+          <CircularProgress aria-label="Cargando cotización" sx={{ color: 'white' }} />
+        </Box>
+      ) : errorLectura ? (
         <Alert severity="error">{errorLectura}</Alert>
       ) : !cotizacion ? (
-        <Alert severity="warning">
-          Cotización no encontrada
-        </Alert>
+        <Alert severity="warning">Cotización no encontrada</Alert>
       ) : (
         <Paper sx={{ p: 3 }}>
           <Stack spacing={2}>
             {location.state?.creada && !mensaje && (
-              <Alert severity="success">
-                Solicitud de cotización creada correctamente.
-              </Alert>
+              <Alert severity="success">Solicitud de cotización creada correctamente.</Alert>
             )}
-
-            {mensaje && (
-              <Alert severity="success">{mensaje}</Alert>
-            )}
-
-            {error && (
-              <Alert severity="error">{error}</Alert>
-            )}
+            {mensaje && <Alert severity="success">{mensaje}</Alert>}
+            {error && <Alert severity="error">{error}</Alert>}
 
             <DocumentoCotizacion cotizacion={cotizacion} estado={estado} />
 
-            {acciones.length > 0 && <Typography sx={{ fontWeight: 600 }}>Cambiar estado</Typography>}
-
-            {acciones.map((destinoEstado) => (
-              <Button
-                key={destinoEstado}
-                variant={
-                  destinoEstado === 'Cancelada'
-                    ? 'outlined'
-                    : 'contained'
-                }
-                color={
-                  destinoEstado === 'Cancelada'
-                    ? 'error'
-                    : 'primary'
-                }
-                onClick={() => setDestino(destinoEstado)}
-              >
-                {ACCIONES[destinoEstado]}
+            {estado === 'Respondida' && (
+              <Button variant="contained" onClick={() => setConfirmando(true)}>
+                Aceptar cotización
               </Button>
-            ))}
+            )}
 
-            {!acciones.length && (
-              <Alert severity={estado === 'Expirada' ? 'warning' : 'info'}>
-                {estado === 'Expirada'
-                  ? 'El plazo de 15 días terminó. Esta cotización queda disponible en el historial.'
-                  : `Esta cotización está ${estado.toLowerCase()} y no admite más cambios de estado.`}
+            {estado === 'Pendiente' && (
+              <Alert severity="info">Esperando la respuesta del vendedor.</Alert>
+            )}
+            {estado === 'Aceptada' && (
+              <Alert severity="success">Aceptaste esta cotización.</Alert>
+            )}
+            {estado === 'Expirada' && (
+              <Alert severity="warning">
+                El plazo terminó. Esta cotización queda disponible en el historial.
               </Alert>
             )}
           </Stack>
         </Paper>
       )}
 
-      <Dialog
-        open={Boolean(destino)}
-        onClose={() => setDestino(null)}
-        aria-labelledby="confirmar-titulo"
-      >
-        <DialogTitle id="confirmar-titulo">
-          ¿Cambiar el estado a {destino}?
-        </DialogTitle>
-
+      <Dialog open={confirmando} onClose={() => setConfirmando(false)} aria-labelledby="confirmar-titulo">
+        <DialogTitle id="confirmar-titulo">¿Aceptar esta cotización?</DialogTitle>
         <DialogContent>
-          <Typography>
-            El cambio quedará registrado. Las cotizaciones
-            canceladas se conservan en el historial.
-          </Typography>
+          <Typography>El cambio quedará registrado y no se podrá deshacer.</Typography>
         </DialogContent>
-
         <DialogActions>
-          <Button onClick={() => setDestino(null)}>
+          <Button onClick={() => setConfirmando(false)} disabled={procesando}>
             Volver
           </Button>
-
-          <Button variant="contained" onClick={confirmar} disabled={!acciones.includes(destino)}>
-            Confirmar cambio
+          <Button variant="contained" onClick={confirmar} disabled={procesando}>
+            {procesando ? 'Aceptando…' : 'Confirmar'}
           </Button>
         </DialogActions>
       </Dialog>
@@ -788,85 +521,77 @@ function Detalle({
 }
 
 export default function CotizacionesPage() {
-  const [datos, setDatos] = useState(cargar)
-  const [hoy, setHoy] = useState(() => diaCotizacion(new Date()))
+  const [datos, setDatos] = useState({ cotizaciones: [], cargando: true, error: '' })
+  const [hoy, setHoy] = useState(hoyISO)
+  const [sinSesion, setSinSesion] = useState(false)
 
-  useEffect(() => {
-    const actualizarDia = () => setHoy(diaCotizacion(new Date()))
-    const actualizarHistorial = (event) => {
-      if (event.key === CLAVE || event.key === null) {
-        setDatos(cargar())
-        actualizarDia()
+  const cargar = useCallback(async () => {
+    setDatos((d) => ({ ...d, cargando: true, error: '' }))
+    try {
+      const lista = await apiFetch('/cotizaciones')
+      setDatos({ cotizaciones: lista.map(aCotizacion), cargando: false, error: '' })
+    } catch (err) {
+      if (err.codigo === 401) {
+        setSinSesion(true)
+        return
       }
-    }
-
-    const intervalo = window.setInterval(actualizarDia, 60_000)
-    window.addEventListener('focus', actualizarDia)
-    window.addEventListener('storage', actualizarHistorial)
-    return () => {
-      window.clearInterval(intervalo)
-      window.removeEventListener('focus', actualizarDia)
-      window.removeEventListener('storage', actualizarHistorial)
+      const mensaje =
+        err.codigo === 403
+          ? 'Solo los clientes pueden ver sus cotizaciones.'
+          : err.message || 'No se pudieron cargar tus cotizaciones.'
+      setDatos((d) => ({ ...d, cargando: false, error: mensaje }))
     }
   }, [])
 
-  const leerHistorial = () => {
-    const actual = cargar()
-    if (actual.error) throw new Error(actual.error)
-    return actual.cotizaciones
+  useEffect(() => {
+    cargar()
+    const intervalo = window.setInterval(() => setHoy(hoyISO()), 60_000)
+    return () => window.clearInterval(intervalo)
+  }, [cargar])
+
+  if (sinSesion) return <Navigate to="/login" replace />
+
+  const crear = async (items) => {
+    const creadas = await apiFetch('/cotizaciones', {
+      method: 'POST',
+      body: JSON.stringify({
+        items: items.map((i) => ({ tipo: i.tipo, id: i.id, cantidad: Number(i.cantidad) })),
+      }),
+    })
+    const nuevas = creadas.map(aCotizacion)
+    setDatos((d) => ({ ...d, cotizaciones: [...nuevas, ...d.cotizaciones] }))
+    return nuevas
   }
 
-  const guardar = (cotizaciones) => {
+  const aceptar = async (id) => {
     try {
-      window.localStorage.setItem(
-        CLAVE,
-        JSON.stringify(cotizaciones)
-      )
-    } catch {
-      throw new Error(
-        'No se pudo guardar. Revisa el almacenamiento del navegador.'
-      )
+      const actualizada = await apiFetch(`/cotizaciones/${id}/aceptar`, { method: 'POST' })
+      setDatos((d) => ({
+        ...d,
+        cotizaciones: d.cotizaciones.map((c) => (String(c.id) === String(id) ? aCotizacion(actualizada) : c)),
+      }))
+    } catch (err) {
+      cargar() // por si el estado cambió (por ejemplo, expiró)
+      throw err
     }
-
-    setDatos({ cotizaciones, error: '' })
-    setHoy(diaCotizacion(new Date()))
-  }
-
-  const crear = (items, observaciones) => {
-    const cotizaciones = leerHistorial()
-    const nueva = emitirCotizacion(items, observaciones)
-    guardar([nueva, ...cotizaciones])
-    return nueva
-  }
-
-  const actualizar = (id, estado) => {
-    const cotizaciones = leerHistorial()
-    const seleccionada = cotizaciones.find((c) => String(c.id) === id)
-    const actualizada = conEstadoActualizado(seleccionada, estado)
-    guardar(cotizaciones.map((c) => c === seleccionada ? actualizada : c))
   }
 
   return (
     <Routes>
-      <Route index element={<Lista {...datos} hoy={hoy} />} />
-
-      <Route
-        path="nueva"
-        element={<Solicitud onCrear={crear} errorLectura={datos.error} />}
-      />
-
+      <Route index element={<Lista {...datos} hoy={hoy} onReintentar={cargar} />} />
+      <Route path="nueva" element={<Solicitud onCrear={crear} />} />
       <Route
         path=":id"
         element={
           <DetalleRuta
             cotizaciones={datos.cotizaciones}
-            onActualizar={actualizar}
-            errorLectura={datos.error}
+            cargando={datos.cargando}
+            error={datos.error}
+            onAceptar={aceptar}
             hoy={hoy}
           />
         }
       />
-
       <Route path="*" element={<Navigate to="/cotizaciones" replace />} />
     </Routes>
   )
