@@ -25,6 +25,42 @@ export async function apiFetch(endpoint, options = {}) {
     return body;
 }
 
+export async function registrar(datos) {
+    const runSinPuntos = String(datos.run ?? "").replace(/\./g, "").trim();
+
+    // Extraer solo los 8 dígitos posteriores al +569 o 9 inicial
+    const soloDigitosTel = String(datos.telefono ?? "").replace(/\D/g, "");
+    const telefono8Digitos =
+        soloDigitosTel.length >= 8 ? soloDigitosTel.slice(-8) : soloDigitosTel;
+
+    const rolFormateado =
+        String(datos.tipoUsuario ?? "").toLowerCase() === "emprendedor"
+            ? "Emprendedor"
+            : "Cliente";
+
+    const payload = {
+        run: runSinPuntos,
+        nombre1: String(datos.nombre1 ?? "").trim(),
+        nombre2: datos.nombre2?.trim() || null,
+        apellido1: String(datos.apellido1 ?? "").trim(),
+        apellido2: datos.apellido2?.trim() || null,
+        correo: String(datos.correo ?? "").trim(),
+        telefono: telefono8Digitos,
+        fechanac: datos.fechanac,
+        clave: datos.clave,
+        confirmarClave: datos.confirmarClave,
+        rol: rolFormateado,
+        aceptaTerminos: Boolean(datos.aceptaTerminos),
+    };
+
+    const respuesta = await apiFetch("/auth/registro", {
+        method: "POST",
+        body: JSON.stringify(payload),
+    });
+
+    return respuesta?.data ?? respuesta;
+}
+
 export async function login({ run, password }) {
     const runSinPuntos = String(run ?? "").replace(/\./g, "").trim();
 

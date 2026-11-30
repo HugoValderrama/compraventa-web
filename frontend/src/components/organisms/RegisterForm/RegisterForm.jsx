@@ -5,6 +5,9 @@ import Typography from "@mui/material/Typography";
 import Button from "@mui/material/Button";
 import { useNavigate } from "react-router-dom";
 import { validarRun } from "../../../utils/validarRun.js";
+import Alert from "@mui/material/Alert";
+import { registrar, login } from "../../../services/api.js";
+import { useAuth } from "../../../context/AuthContext.jsx";
 
 import RegisterField from "../../molecules/RegisterField/RegisterField";
 import BirthDate from "../../molecules/BirthDate/BirthDate";
@@ -19,13 +22,29 @@ function RegisterForm({ tipoUsuario }) {
   const navigate = useNavigate();
 
   const [run, setRun] = useState("");
+  const { iniciarSesion } = useAuth();
+
+  const [nombres, setNombres] = useState({
+      nombre1: "",
+      nombre2: "",
+      apellido1: "",
+      apellido2: "",
+  });
+  const [correo, setCorreo] = useState("");
+  const [telefono, setTelefono] = useState("");
+  const [fechanac, setFechanac] = useState("");
+  const [claves, setClaves] = useState({ clave: "", confirmarClave: "" });
+
+  const [cargando, setCargando] = useState(false);
+  const [errorApi, setErrorApi] = useState("");
+  const [errorServidor, setErrorServidor] = useState("");
+
   const [aceptaTerminos, setAceptaTerminos] = useState(false);
   const [nombreValido, setNombreValido] = useState(false);
   const [emailValido, setEmailValido] = useState(false);
   const [edadValida, setEdadValida] = useState(false);
   const [passwordsValidas, setPasswordsValidas] = useState(false);
   const [emprendedorValido, setEmprendedorValido] = useState(true);
-  const [telefono, setTelefono] = useState("");
   const [telefonoValido, setTelefonoValido] = useState(false);
 
   // Validar RUN del usuario
@@ -46,41 +65,45 @@ function RegisterForm({ tipoUsuario }) {
     (tipoUsuario !== "emprendedor" || emprendedorValido);
 
   // Registrar evento de creación de cuenta
-  
-const crearCuenta = () => {
-  console.log("[Registro] Intento de creación de cuenta");
+  const crearCuenta = async () => {
+      if (!formularioValido || cargando) return;
+      setErrorApi("");
+      setCargando(true);
 
-  if (!formularioValido) {
-    console.warn("[Registro] Validación fallida:", {
-      runValido,
-      nombreValido,
-      emailValido,
-      telefonoValido,
-      edadValida,
-      passwordsValidas,
-      aceptaTerminos,
-      emprendedorValido:
-        tipoUsuario !== "emprendedor" || emprendedorValido,
-    });
+      try {
+          await registrar({
+              run,
+              ...nombres,
+              correo,
+              telefono,
+              fechanac,
+              clave: claves.clave,
+              confirmarClave: claves.confirmarClave,
+              tipoUsuario,
+              aceptaTerminos,
+          });
 
-    return;
-  }
+          const usuarioLogueado = await login({
+              run,
+              password: claves.clave,
+          });
 
-  console.log("[Registro] Formulario validado:", {
-    formularioValido: true,
-    tipoUsuario,
-    accion: "crear_cuenta",
-  });
+          iniciarSesion({
+              ...usuarioLogueado,
+              rolRegistro: tipoUsuario,
+          });
 
-  // Navegación temporal hasta conectar el backend
-  if (tipoUsuario === "emprendedor") {
-    console.log("[Registro] Navegación al perfil emprendedor");
-    navigate("/perfilE");
-  } else {
-    console.log("[Registro] Navegación al perfil cliente");
-    navigate("/perfil");
-  }
-};
+          if (tipoUsuario === "emprendedor") {
+              navigate("/perfilE");
+          } else {
+              navigate("/perfil");
+          }
+      } catch (err) {
+          setErrorApi(err.message || "Ocurrió un error al registrar la cuenta.");
+      } finally {
+          setCargando(false);
+      }
+  };
 
 
   return (
@@ -144,16 +167,16 @@ const crearCuenta = () => {
               helperText="Ej: 12.345.678-9"
             />
           </Box>
+            <NameField
+                onValidityChange={setNombreValido}
+                onChange={setNombres}
+            />
 
-          <NameField onValidityChange={setNombreValido} />
-
-          <EmailField onValidityChange={setEmailValido} />
-
-          <PhoneField
-            onValidityChange={setTelefonoValido}
-            onChange={setTelefono}
-          />
-        </Box>
+            <EmailField
+                onValidityChange={setEmailValido}
+                onChange={setCorreo}
+            />
+          </Box>
 
         {/* Columna derecha */}
         <Box
@@ -163,9 +186,20 @@ const crearCuenta = () => {
             gap: "22px",
           }}
         >
-          <BirthDate onValidityChange={setEdadValida} />
+            <BirthDate
+                onValidityChange={setEdadValida}
+                onChange={setFechanac}
+            />
 
-          <PasswordFields onValidityChange={setPasswordsValidas} />
+            <PhoneField
+                onValidityChange={setTelefonoValido}
+                onChange={setTelefono}
+            />
+
+            <PasswordFields
+                onValidityChange={setPasswordsValidas}
+                onChange={setClaves}
+            />
         </Box>
       </Box>
 
@@ -176,15 +210,22 @@ const crearCuenta = () => {
         />
       )}
 
-      {/* Términos y condiciones */}
-      <Box sx={{ marginTop: "25px" }}>
-        <TermsCheckbox
-          checked={aceptaTerminos}
-          onChange={setAceptaTerminos}
-        />
-      </Box>
+        {/* Términos y condiciones */}
+        <Box sx={{ marginTop: "25px" }}>
+            <TermsCheckbox
+                checked={aceptaTerminos}
+                onChange={setAceptaTerminos}
+            />
+        </Box>
 
-      {/* Botón Crear cuenta */}
+        {/* Aviso de error desde el backend */}
+        {errorApi && (
+            <Alert severity="error" sx={{ marginTop: "16px", borderRadius: "8px" }}>
+                {errorApi}
+            </Alert>
+        )}
+
+        {/* Botón Crear cuenta */}
       <Button
         variant="contained"
         fullWidth

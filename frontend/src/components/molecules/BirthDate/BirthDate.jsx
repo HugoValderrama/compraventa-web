@@ -4,7 +4,7 @@ import Typography from "@mui/material/Typography";
 import Select from "@mui/material/Select";
 import MenuItem from "@mui/material/MenuItem";
 
-function BirthDate({ onValidityChange }) {
+function BirthDate({ onValidityChange, onChange }) {
   const [dia, setDia] = useState("01");
   const [mes, setMes] = useState(1);
   const [anio, setAnio] = useState(2000);
@@ -15,7 +15,16 @@ function BirthDate({ onValidityChange }) {
   // Si cambia el mes y el día deja de existir
   const diaSeleccionado = Math.min(Number(dia), diasDelMes);
 
-  // Calcular edad real
+  const fechaFormateada = `${anio}-${String(mes).padStart(2, "0")}-${String(
+      diaSeleccionado
+  ).padStart(2, "0")}`;
+
+  useEffect(() => {
+      onChange?.(fechaFormateada);
+  }, [fechaFormateada, onChange]);
+
+
+    // Calcular edad real
   const calcularEdad = () => {
     const hoy = new Date();
 

@@ -4,7 +4,7 @@ import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
 import Box from "@mui/material/Box";
 
-function EmailField({ onValidityChange }) {
+function EmailField({ onValidityChange, onChange }) {
   const [email, setEmail] = useState("");
 
   // Validar formato del correo
@@ -76,6 +76,7 @@ function EmailField({ onValidityChange }) {
         inputValue={email}
         onInputChange={(event, nuevoValor) => {
           setEmail(nuevoValor);
+          onChange?.(nuevoValor);
         }}
         renderInput={(params) => (
           <TextField
