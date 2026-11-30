@@ -20,7 +20,7 @@ public class VarianteEntrada
 
 public class VarianteSalida
 {
-    public int Id { get; set; }          // = inventario.idinventario
+    public int Id { get; set; }          // > 0: idvariante · < 0: stock sin variante (datos antiguos)
     public string Etiqueta { get; set; } = "";
     public string Sku { get; set; } = "";
     public int Stock { get; set; }

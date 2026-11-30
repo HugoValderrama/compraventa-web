@@ -32,9 +32,6 @@ public class ProductoExtra
     public List<string> Fotos { get; set; } = new();
     public Dictionary<string, string> Caracteristicas { get; set; } = new();
     public EnvioExtra Envio { get; set; } = new();
-
-    // SKU por variante: la clave es el id de inventario (variante) como texto.
-    public Dictionary<string, string> Skus { get; set; } = new();
 }
 
 public class ServicioExtra
