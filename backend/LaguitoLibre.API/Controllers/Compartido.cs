@@ -32,3 +32,13 @@ public static class EstadosVenta
     public const string Pagada = "Pagada";
     public const string Cancelada = "Cancelada";
 }
+
+// Formato de respuesta estándar del curso: { success, message, data, errors }.
+public record RespuestaApi(bool Success, string Message, object? Data, List<string>? Errors)
+{
+    public static RespuestaApi Exito(string mensaje, object? data = null) =>
+        new(true, mensaje, data, null);
+
+    public static RespuestaApi Fallo(string mensaje, params string[] errores) =>
+        new(false, mensaje, null, errores.Length == 0 ? null : errores.ToList());
+}
