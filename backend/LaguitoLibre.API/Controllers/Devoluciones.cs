@@ -21,6 +21,8 @@ public static class EstadosDevolucion
 
 public record SolicitarDevolucionDto(int VentaId, int ProductoId, int Cantidad, string Motivo);
 
+public record ActualizarDevolucionDto(int Cantidad, string Motivo);
+
 // Si no se envía monto, se aprueba el que se calculó al solicitar.
 public record AprobarDevolucionDto(int? MontoReembolso);
 
@@ -176,6 +178,94 @@ public class DevolucionesController(AppDbContext db, IConfiguration config) : Co
             .FirstOrDefaultAsync(d => d.Iddevolucion == id && d.Devuelve.Any(v => v.Venta.ClienteId == run), ct);
 
         return devolucion is null ? NotFound() : devolucion.ADto();
+    }
+
+    private Task<Devolucion?> BuscarPropia(int id, string run, CancellationToken ct) =>
+        db.Devolucion.ConDetalle()
+            .FirstOrDefaultAsync(d => d.Iddevolucion == id && d.Devuelve.Any(v => v.Venta.ClienteId == run), ct);
+
+    // PUT /api/devoluciones/5
+    // { "cantidad": 2, "motivo": "Llegó con otro color" }
+    // Corrige la cantidad o el motivo. Solo mientras esté "Pendiente".
+    [HttpPut("{id:int}")]
+    public async Task<IActionResult> Actualizar(int id, ActualizarDevolucionDto dto, CancellationToken ct)
+    {
+        var run = User.Run();
+        if (run is null) return Unauthorized(RespuestaApi.Fallo("Debes iniciar sesión."));
+
+        var errores = new List<string>();
+        var motivo = dto.Motivo?.Trim() ?? "";
+        if (motivo.Length == 0) errores.Add("motivo: indica el motivo de la devolución.");
+        else if (motivo.Length > 150) errores.Add("motivo: puede tener hasta 150 caracteres.");
+        if (dto.Cantidad < 1) errores.Add("cantidad: debe ser al menos 1.");
+        if (errores.Count > 0)
+            return BadRequest(RespuestaApi.Fallo("Datos inválidos.", errores.ToArray()));
+
+        var devolucion = await BuscarPropia(id, run, ct);
+        if (devolucion is null)
+            return NotFound(RespuestaApi.Fallo("Devolución no encontrada."));
+
+        if (devolucion.Estado != EstadosDevolucion.Pendiente)
+            return Conflict(RespuestaApi.Fallo(
+                "Solo se puede modificar una devolución pendiente.",
+                $"estado: la devolución ya fue {devolucion.Estado.ToLowerInvariant()}."));
+
+        var fila = devolucion.Devuelve.First();
+
+        var filas = await db.Compra
+            .Where(c => c.VentaId == fila.VentaId && c.ProductoId == fila.ProductoId)
+            .ToListAsync(ct);
+        var comprada = filas.Sum(c => c.Cantidad);
+        if (comprada == 0)
+            return NotFound(RespuestaApi.Fallo("Ese producto ya no es parte de la compra."));
+
+        // Cuenta las otras devoluciones de este producto, sin contar la que se está editando.
+        var yaDevuelta = await db.Devuelve
+            .Where(v => v.VentaId == fila.VentaId
+                        && v.ProductoId == fila.ProductoId
+                        && v.Devolucion.Iddevolucion != id
+                        && v.Devolucion.Estado != EstadosDevolucion.Rechazada)
+            .SumAsync(v => (int?)v.Devolucion.Cantidad, ct) ?? 0;
+
+        var disponible = comprada - yaDevuelta;
+        if (dto.Cantidad > disponible)
+            return Conflict(RespuestaApi.Fallo(
+                "La cantidad supera lo que se puede devolver.",
+                $"cantidad: solo puedes devolver hasta {disponible} unidad(es) de este producto."));
+
+        var totalPagado = filas.Sum(c => (long)c.Cantidad * c.Preciounitario);
+        var monto = totalPagado / comprada * dto.Cantidad;
+
+        devolucion.Motivo = motivo;
+        devolucion.Cantidad = dto.Cantidad;
+        devolucion.Montoreembolso = (int)monto;
+        await db.SaveChangesAsync(ct);
+
+        return Ok(RespuestaApi.Exito("Devolución actualizada.", devolucion.ADto()));
+    }
+
+    // DELETE /api/devoluciones/5
+    // Retira la solicitud. Solo mientras esté "Pendiente".
+    [HttpDelete("{id:int}")]
+    public async Task<IActionResult> Eliminar(int id, CancellationToken ct)
+    {
+        var run = User.Run();
+        if (run is null) return Unauthorized(RespuestaApi.Fallo("Debes iniciar sesión."));
+
+        var devolucion = await BuscarPropia(id, run, ct);
+        if (devolucion is null)
+            return NotFound(RespuestaApi.Fallo("Devolución no encontrada."));
+
+        if (devolucion.Estado != EstadosDevolucion.Pendiente)
+            return Conflict(RespuestaApi.Fallo(
+                "Solo se puede retirar una devolución pendiente.",
+                $"estado: la devolución ya fue {devolucion.Estado.ToLowerInvariant()}."));
+
+        db.RemoveRange(devolucion.Devuelve);
+        db.Remove(devolucion);
+        await db.SaveChangesAsync(ct);
+
+        return NoContent();
     }
 }
 

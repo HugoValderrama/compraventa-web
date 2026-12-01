@@ -24,6 +24,9 @@ public record ItemSolicitudDto(string Tipo, int Id, int Cantidad = 1);
 
 public record SolicitarCotizacionDto(List<ItemSolicitudDto> Items);
 
+// Nueva cantidad de ítems que ya están en la cotización.
+public record ActualizarCotizacionDto(List<ItemSolicitudDto> Items);
+
 public record ItemPrecioDto(string Tipo, int Id, int PrecioUnitario);
 
 // Items es opcional: si no se envía, se confirman los precios actuales.
@@ -263,6 +266,98 @@ public class CotizacionesController(AppDbContext db, IConfiguration config) : Co
         await db.SaveChangesAsync(ct);
         return cotizacion.ADto();
     }
+
+    // PUT /api/cotizaciones/5
+    // { "items": [ { "tipo": "producto", "id": 1, "cantidad": 3 } ] }
+    // Cambia la cantidad de ítems que ya están en la cotización. Solo mientras esté "Solicitada".
+    [HttpPut("{id:int}")]
+    public async Task<IActionResult> Actualizar(int id, ActualizarCotizacionDto dto, CancellationToken ct)
+    {
+        var run = User.Run();
+        if (run is null) return Unauthorized(RespuestaApi.Fallo("Debes iniciar sesión."));
+
+        if (dto.Items is null || dto.Items.Count == 0)
+            return BadRequest(RespuestaApi.Fallo("Datos inválidos.", "Indica al menos un ítem con su nueva cantidad."));
+
+        var items = dto.Items
+            .Select(i => (Tipo: i.Tipo?.Trim().ToLowerInvariant(), i.Id, i.Cantidad))
+            .ToList();
+
+        var errores = new List<string>();
+        if (items.Any(i => i.Tipo is not ("producto" or "servicio")))
+            errores.Add("tipo: cada ítem debe ser 'producto' o 'servicio'.");
+        if (items.Any(i => i.Cantidad < 1 || i.Cantidad > 1000))
+            errores.Add("cantidad: debe estar entre 1 y 1000.");
+        if (items.GroupBy(i => (i.Tipo, i.Id)).Any(g => g.Count() > 1))
+            errores.Add("items: hay ítems repetidos.");
+        if (errores.Count > 0)
+            return BadRequest(RespuestaApi.Fallo("Datos inválidos.", errores.ToArray()));
+
+        var cotizacion = await Buscar(id, run, ct);
+        if (cotizacion is null)
+            return NotFound(RespuestaApi.Fallo("Cotización no encontrada."));
+
+        if (cotizacion.Estado != EstadosCotizacion.Solicitada)
+            return Conflict(RespuestaApi.Fallo(
+                "Solo se puede modificar una cotización en estado Solicitada.",
+                $"estado: la cotización está '{cotizacion.Estado}'."));
+
+        foreach (var item in items)
+        {
+            if (item.Tipo == "producto")
+            {
+                var fila = cotizacion.Cotiza.FirstOrDefault(c => c.ProductoId == item.Id);
+                if (fila is null) errores.Add($"items: el producto {item.Id} no está en esta cotización.");
+                else fila.Cantidad = item.Cantidad;
+            }
+            else
+            {
+                var fila = cotizacion.Presupuesta.FirstOrDefault(c => c.ServicioId == item.Id);
+                if (fila is null) errores.Add($"items: el servicio {item.Id} no está en esta cotización.");
+                else fila.Cantidad = item.Cantidad;
+            }
+        }
+        if (errores.Count > 0)
+            return BadRequest(RespuestaApi.Fallo("Datos inválidos.", errores.ToArray()));
+
+        var total = cotizacion.Cotiza.Sum(c => (long)c.Cantidad * c.Preciounitario)
+                    + cotizacion.Presupuesta.Sum(c => (long)c.Cantidad * c.Preciounitario);
+        if (total > int.MaxValue)
+            return BadRequest(RespuestaApi.Fallo("Datos inválidos.", "cantidad: el total supera el límite permitido."));
+
+        await db.SaveChangesAsync(ct);
+
+        // Se fija el total después, por si un trigger de la base tocó el Precio al guardar los ítems.
+        cotizacion.Precio = (int)total;
+        await db.SaveChangesAsync(ct);
+
+        return Ok(RespuestaApi.Exito("Cotización actualizada.", cotizacion.ADto()));
+    }
+
+    // DELETE /api/cotizaciones/5
+    // Cancela la solicitud. Solo mientras esté "Solicitada" (nadie la ha respondido aún).
+    [HttpDelete("{id:int}")]
+    public async Task<IActionResult> Eliminar(int id, CancellationToken ct)
+    {
+        var run = User.Run();
+        if (run is null) return Unauthorized(RespuestaApi.Fallo("Debes iniciar sesión."));
+
+        var cotizacion = await Buscar(id, run, ct);
+        if (cotizacion is null)
+            return NotFound(RespuestaApi.Fallo("Cotización no encontrada."));
+
+        if (cotizacion.Estado != EstadosCotizacion.Solicitada)
+            return Conflict(RespuestaApi.Fallo(
+                "Solo se puede cancelar una cotización en estado Solicitada.",
+                $"estado: la cotización está '{cotizacion.Estado}'."));
+
+        db.RemoveRange(cotizacion.Cotiza);
+        db.RemoveRange(cotizacion.Presupuesta);
+        db.Remove(cotizacion);
+        await db.SaveChangesAsync(ct);
+
+        return NoContent();
+    }
 }
 
 /* ------------------------------------------------------------------ */
@@ -374,6 +469,76 @@ public class CotizacionesRecibidasController(AppDbContext db) : ControllerBase
 
         await db.SaveChangesAsync(ct);
         return cotizacion.ADto();
+    }
+
+    // PUT /api/cotizaciones-recibidas/5
+    // { "validezDias": 10, "items": [ { "tipo": "producto", "id": 1, "precioUnitario": 14000 } ] }
+    // Corrige una respuesta ya enviada. Solo mientras esté "Respondida" (el cliente aún no la acepta).
+    [HttpPut("{id:int}")]
+    public async Task<IActionResult> CorregirRespuesta(int id, ResponderCotizacionDto dto, CancellationToken ct)
+    {
+        var run = User.Run();
+        if (run is null) return Unauthorized(RespuestaApi.Fallo("Debes iniciar sesión."));
+
+        var errores = new List<string>();
+        if (dto.ValidezDias < 1 || dto.ValidezDias > 90)
+            errores.Add("validezDias: debe estar entre 1 y 90 días.");
+        foreach (var a in dto.Items ?? [])
+        {
+            if (a.PrecioUnitario < 0 || a.PrecioUnitario > 2_000_000_000)
+                errores.Add($"precioUnitario: el precio del ítem {a.Id} debe ser un entero desde 0.");
+            if (a.Tipo?.Trim().ToLowerInvariant() is not ("producto" or "servicio"))
+                errores.Add("tipo: cada ítem debe ser 'producto' o 'servicio'.");
+        }
+        if (errores.Count > 0)
+            return BadRequest(RespuestaApi.Fallo("Datos inválidos.", errores.ToArray()));
+
+        var cotizacion = await Mias(run).FirstOrDefaultAsync(c => c.Idcotizacion == id, ct);
+        if (cotizacion is null)
+            return NotFound(RespuestaApi.Fallo("Cotización no encontrada."));
+
+        if (cotizacion.Estado != EstadosCotizacion.Respondida)
+            return Conflict(RespuestaApi.Fallo(
+                "Solo se puede corregir una respuesta ya enviada (estado Respondida).",
+                $"estado: la cotización está '{cotizacion.Estado}'."));
+
+        var hoy = Fechas.Hoy();
+        if (cotizacion.Validez < hoy)
+        {
+            cotizacion.Estado = EstadosCotizacion.Expirada;
+            await db.SaveChangesAsync(ct);
+            return Conflict(RespuestaApi.Fallo("La cotización expiró y ya no se puede corregir."));
+        }
+
+        foreach (var ajuste in dto.Items ?? [])
+        {
+            if (ajuste.Tipo!.Trim().ToLowerInvariant() == "producto")
+            {
+                var fila = cotizacion.Cotiza.FirstOrDefault(i => i.ProductoId == ajuste.Id);
+                if (fila is null) errores.Add($"items: el producto {ajuste.Id} no está en esta cotización.");
+                else fila.Preciounitario = ajuste.PrecioUnitario;
+            }
+            else
+            {
+                var fila = cotizacion.Presupuesta.FirstOrDefault(i => i.ServicioId == ajuste.Id);
+                if (fila is null) errores.Add($"items: el servicio {ajuste.Id} no está en esta cotización.");
+                else fila.Preciounitario = ajuste.PrecioUnitario;
+            }
+        }
+        if (errores.Count > 0)
+            return BadRequest(RespuestaApi.Fallo("Datos inválidos.", errores.ToArray()));
+
+        var total = cotizacion.Cotiza.Sum(i => (long)i.Cantidad * i.Preciounitario)
+                  + cotizacion.Presupuesta.Sum(i => (long)i.Cantidad * i.Preciounitario);
+        if (total > int.MaxValue)
+            return BadRequest(RespuestaApi.Fallo("Datos inválidos.", "precioUnitario: el total supera el límite permitido."));
+
+        cotizacion.Precio = (int)total;
+        cotizacion.Validez = hoy.AddDays(dto.ValidezDias);
+        cotizacion.FechaUltimoAjuste = hoy;
+
+        await db.SaveChangesAsync(ct);
+        return Ok(RespuestaApi.Exito("Respuesta corregida.", cotizacion.ADto()));
     }
 }
 
