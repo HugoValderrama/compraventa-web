@@ -176,15 +176,12 @@ export default function OfertasPage() {
     setDialogoAbierto(true);
   };
 
-  const cerrarDialogo = () => {
-    if (guardando) return;
+const cerrarDialogo = () => {
+  if (guardando) return;
 
-    setDialogoAbierto(false);
-    setOfertaEditando(null);
-    setFormulario(formularioInicial);
-    setError('');
-  };
-
+  setDialogoAbierto(false);
+  setError('');
+};
   // DELETE /api/ofertas/:id (204 sin cuerpo)
   const confirmarEliminar = async () => {
     try {
