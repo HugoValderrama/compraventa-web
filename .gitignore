@@ -33,3 +33,5 @@ appsettings.json
 *.ntvs*
 *.njsproj
 *.sw?
+
+backend/LaguitoLibre.API/uploads/
