@@ -8,7 +8,7 @@ public class OfertaResumen
     public int PrecioOferta { get; set; }
     public string EstadoOferta { get; set; } = "";
 }
-#
+
 public class OfertaEntrada
 {
     public string? Tipo { get; set; }            // "producto" (por defecto) | "servicio"
