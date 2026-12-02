@@ -8,8 +8,12 @@ function mensajeDeError(body, status) {
 export async function apiFetch(endpoint, options = {}) {
     const token = localStorage.getItem("token");
 
+    // Con FormData (subida de fotos) el navegador fija solo el Content-Type multipart,
+    // con su boundary. Si se fuerza JSON, el servidor responde 415.
+    const esFormData = options.body instanceof FormData;
+
     const headers = {
-        "Content-Type": "application/json",
+        ...(!esFormData && { "Content-Type": "application/json" }),
         ...(token && { Authorization: `Bearer ${token}` }),
         ...options.headers,
     };

@@ -16,11 +16,19 @@ export const RESTRICCIONES_EDAD = ['Ninguna', 'Solo mayores de 18 años']
 export const CATEGORIAS = []
 
 export async function obtenerCategorias() {
-  const lista = await apiFetch('/categories')
-  const nombres = lista.map((c) => c.nombre)
+  const respuesta = await apiFetch('/categorias')
+  const lista = Array.isArray(respuesta) ? respuesta : (respuesta?.data ?? [])
+  const nombres = []
+  const recorrer = (items) =>
+    items.forEach((c) => {
+      nombres.push(c.nombre)
+      recorrer(c.subcategorias ?? [])
+    })
+  recorrer(lista)
   CATEGORIAS.splice(0, CATEGORIAS.length, ...nombres)
   return nombres
 }
+
 obtenerCategorias().catch(() => {})
 
 // La API aún no entrega el proveedor, las preguntas ni las reseñas del servicio.

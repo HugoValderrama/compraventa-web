@@ -221,8 +221,19 @@ function aCuerpo(data) {
   return cuerpo;
 }
 
-// GET /api/categories
-export const getCategories = () => apiFetch('/categories');
+// GET /api/categorias -> { success, message, data: [ { id, nombre, categoriaPadreId, subcategorias } ] }
+// El backend devuelve un árbol; los formularios necesitan una lista plana.
+export const aplanarCategorias = (lista = []) =>
+  lista.flatMap((c) => [
+    { id: c.id, nombre: c.nombre, categoriaPadreId: c.categoriaPadreId ?? null },
+    ...aplanarCategorias(c.subcategorias ?? []),
+  ]);
+
+export const getCategories = async () => {
+  const respuesta = await apiFetch('/categorias');
+  const lista = Array.isArray(respuesta) ? respuesta : (respuesta?.data ?? []);
+  return aplanarCategorias(lista);
+};
 
 // GET /api/me/products  ("Mis productos").
 // Sin emprendedorId (catálogo de clientes) sigue el mock: aún no hay endpoint público.
