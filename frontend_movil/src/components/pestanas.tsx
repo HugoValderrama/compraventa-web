@@ -1,0 +1,47 @@
+import Ionicons from '@expo/vector-icons/Ionicons';
+import { Redirect, router, Tabs, type Href } from 'expo-router';
+import type { ComponentProps } from 'react';
+import { Pressable, View } from 'react-native';
+import { colores } from '@/constants/tema';
+import { inicio, useApp } from '@/context/app';
+import type { Rol } from '@/types';
+
+type Icono = ComponentProps<typeof Ionicons>['name'];
+type Props = { rol: Rol; visibles: [string, string, Icono][]; ocultas: [string, string][]; botones?: [string, Icono, Href][] };
+
+export function Pestanas({ rol, visibles, ocultas, botones = [] }: Props) {
+  const { listo, usuario, modo } = useApp();
+  if (!listo) return null;
+  if (!usuario) return <Redirect href="/login" />;
+  if (modo !== rol) return <Redirect href={inicio[modo]} />;
+
+  return (
+    <Tabs
+      screenOptions={{
+        headerStyle: { backgroundColor: colores.fondo },
+        headerTintColor: colores.blanco,
+        headerTitleAlign: 'left',
+        headerShadowVisible: false,
+        tabBarActiveTintColor: colores.primario,
+        tabBarInactiveTintColor: colores.textoSecundario,
+        tabBarStyle: { backgroundColor: colores.blanco },
+        headerRight: () => (
+          <View style={{ flexDirection: 'row', paddingRight: 8 }}>
+            {botones.map(([etiqueta, icono, ruta]) => (
+              <Pressable key={etiqueta} accessibilityRole="button" accessibilityLabel={etiqueta} onPress={() => router.navigate(ruta)}
+                style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>
+                <Ionicons name={icono} size={22} color={colores.blanco} />
+              </Pressable>
+            ))}
+          </View>
+        ),
+      }}>
+      {visibles.map(([name, title, icono]) => (
+        <Tabs.Screen key={name} name={name} options={{ title, tabBarIcon: ({ color }) => <Ionicons name={icono} size={22} color={color} /> }} />
+      ))}
+      {ocultas.map(([name, title]) => (
+        <Tabs.Screen key={name} name={name} options={{ title, href: null }} />
+      ))}
+    </Tabs>
+  );
+}
