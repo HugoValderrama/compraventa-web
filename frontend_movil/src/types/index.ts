@@ -1,9 +1,18 @@
 export type Rol = 'cliente' | 'emprendedor' | 'admin';
 export type Usuario = { id: number; nombre: string; roles: Rol[] };
 export type EstadoPedido = 'Recibido' | 'En preparación' | 'Enviado' | 'Entregado' | 'Cancelado';
-export type ItemPedido = { productoId: number; nombre: string; variante?: string; cantidad: number; precio: number };
+export type ItemPedido = { productoId: number; nombre: string; variante?: string; sku?: string; cantidad: number; precio: number };
 export type Despacho = { tipo: 'retiro' | 'despacho'; direccion?: string; empresa?: string; seguimiento?: string; fechaEstimada?: string; ultimaActualizacion?: string; ubicacionActual?: string };
-export type Pedido = { id: number; fecha: string; cliente: string; tienda: string; estado: EstadoPedido; items: ItemPedido[]; despacho: Despacho; envio: number; medioPago?: string };
+export type Pedido = {
+  id: number; fecha: string; cliente: string; tienda: string; estado: EstadoPedido; items: ItemPedido[]; despacho: Despacho; envio: number;
+  medioPago?: string;
+  telefonoCliente?: string;
+  notaCliente?: string;
+  pagado?: boolean; // undefined se trata como pagado
+  soloVendedor?: boolean; // venta de otro cliente: no aparece en "Mis compras"
+  cancelacionSolicitada?: boolean;
+  motivoCancelacion?: string;
+};
 export type Variante = { id: number; nombre: string; stock: number };
 export type Producto = { id: number; nombre: string; precio: number; precioOferta?: number; variantes: Variante[] };
 export type Direccion = { id: number; nombre: string; calle: string };
