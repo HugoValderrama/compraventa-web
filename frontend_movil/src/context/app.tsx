@@ -2,15 +2,19 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createContext, useContext, useEffect, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react';
 import { itemsDePrueba, type ItemCarrito } from '@/services/carrito';
 import type { Rol, Usuario } from '@/types';
+import { borrarToken, registrarAlExpirar } from '@/services/api';
+import { login } from '@/services/auth';
 
 type Estado = {
   listo: boolean;
   usuario: Usuario | null;
   modo: Rol;
   iniciarSesion: (roles: Rol[]) => void;
+  
   cerrarSesion: () => void;
   cambiarModo: (modo: Rol) => void;
   items: ItemCarrito[];
+  iniciarSesionApi: (run: string, clave: string) => Promise<Rol>;
   setItems: Dispatch<SetStateAction<ItemCarrito[]>>;
 };
 
@@ -39,7 +43,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
     items,
     setItems,
     iniciarSesion: (roles) => guardar({ usuario: { id: 1, nombre: 'Usuario Demo', roles }, modo: roles[0] }),
-    cerrarSesion: () => guardar({ usuario: null, modo: 'cliente' }),
+    iniciarSesionApi: async (run, clave) => {
+      const u = await login(run, clave);
+      guardar({ usuario: u, modo: u.roles[0] });
+      return u.roles[0];
+    },
+    cerrarSesion: () => { borrarToken().catch(() => {}); guardar({ usuario: null, modo: 'cliente' }); },
     cambiarModo: (modo) => guardar({ ...sesion, modo }),
   };
   return <Contexto.Provider value={valor}>{children}</Contexto.Provider>;

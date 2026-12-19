@@ -4,7 +4,7 @@ import * as Print from 'expo-print';
 import { router, useLocalSearchParams } from 'expo-router';
 import * as Sharing from 'expo-sharing';
 import { useState } from 'react';
-import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, Share, StyleSheet, Text, View } from 'react-native';
 import { useAvisoLocal } from '@/components/aviso-ui';
 import { Boton, Tarjeta } from '@/components/base';
 import { FilaDato, LineaEstadoPedido, NumeroSeguimiento, PantallaCompra, SinCompra } from '@/components/detalle-ui';
@@ -66,6 +66,22 @@ export default function DetalleCompra() {
     }
   };
 
+  const compartir = async () => {
+  const lineas = compra.items.map((it) => `• ${it.nombre}${it.variante ? ` (${it.variante})` : ''} x${it.cantidad}`);
+  const texto = [
+    `Compra #${compra.id} en ${compra.tienda}`,
+    fechaCorta(compra.fecha),
+    ...lineas,
+    `Total: ${pesos(r.total)}`,
+    d.seguimiento ? `Seguimiento${d.empresa ? ` ${d.empresa}` : ''}: ${d.seguimiento}` : '',
+  ].filter(Boolean).join('\n');
+  try {
+    await Share.share({ message: texto });
+  } catch {
+    await copiar(texto); // el navegador de escritorio no siempre permite compartir: se copia al portapapeles
+  }
+  };
+
   const verProducto = (it: ItemPedido) => router.navigate({ pathname: '/producto/[id]', params: { id: String(it.productoId) } });
 
   return (
@@ -121,6 +137,7 @@ export default function DetalleCompra() {
       </Tarjeta>
 
       <Boton texto={generando ? 'Generando boleta…' : 'Descargar boleta'} secundario deshabilitado={generando} onPress={descargarBoleta} />
+      <Boton texto="Compartir" secundario onPress={compartir} />
       <Boton texto="Contactar al vendedor" secundario onPress={() => router.navigate('/(cliente)/mensajeria')} />
     </PantallaCompra>
   );
