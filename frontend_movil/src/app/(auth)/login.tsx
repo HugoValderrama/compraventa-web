@@ -70,7 +70,7 @@ export default function Login() {
         {/* Logo y nombre */}
         <View style={estilos.encabezado}>
           <Image
-            source={require('../../assets/images/logo.png')}
+            source={require('../../../assets/images/logo.png')}
             style={estilos.logo}
             resizeMode="contain"
           />
