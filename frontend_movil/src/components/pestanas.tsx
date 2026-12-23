@@ -37,7 +37,20 @@ export function Pestanas({ rol, visibles, ocultas, botones = [] }: Props) {
         ),
       }}>
       {visibles.map(([name, title, icono]) => (
-        <Tabs.Screen key={name} name={name} options={{ title, tabBarIcon: ({ color }) => <Ionicons name={icono} size={22} color={color} /> }} />
+        <Tabs.Screen
+          key={name}
+          name={name}
+          options={{
+            title,
+            tabBarIcon: ({ focused }) => (
+              <Ionicons
+                name={icono}
+                size={22}
+                color={focused ? colores.primario : colores.textoSecundario}
+              />
+            ),
+          }}
+        />
       ))}
       {ocultas.map(([name, title]) => (
         <Tabs.Screen key={name} name={name} options={{ title, href: null }} />

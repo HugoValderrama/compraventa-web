@@ -27,7 +27,7 @@ export function HojaFormulario({ visible, titulo, onCerrar, children }: { visibl
 
 const e = StyleSheet.create({
   contenedor: { flex: 1, justifyContent: 'flex-end' },
-  velo: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0,0,0,0.4)' },
+  velo: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(0,0,0,0.4)' },
   hoja: { backgroundColor: colores.blanco, borderTopLeftRadius: 16, borderTopRightRadius: 16, padding: espacio.l, maxHeight: '88%' },
   cabecera: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: espacio.m },
   titulo: { flex: 1, fontSize: 18, fontWeight: '700', color: colores.texto },

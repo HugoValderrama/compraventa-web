@@ -110,8 +110,8 @@ export default function PedidosRecibidos() {
         renderItem={({ item }) => <TarjetaPedido pedido={item} ocupado={cambio.ocupado} onVer={() => verDetalle(item.id)} onAvanzar={() => cambio.pedirCambio(item)} />}
         ListEmptyComponent={vacio}
         ListFooterComponent={pedidos && filtrados.length ? (
-          <Boton texto={generando ? 'Generando listado…' : 'Descargar listado'} secundario deshabilitado={generando} onPress={descargar} />
-        ) : null}
+  <Boton texto={generando ? 'Generando listado…' : 'Descargar listado'} secundario deshabilitado={generando} onPress={descargar} />
+) : undefined}
         contentContainerStyle={e.lista}
         keyboardShouldPersistTaps="handled"
         onEndReached={() => { if (cantidad < filtrados.length) setCantidad((n) => n + PAGINA); }}

@@ -76,10 +76,11 @@ export default function Carrito() {
                 <Text style={e.total}>Total</Text>
                 <Text style={[e.total, e.azul]}>{pesos(total)}</Text>
               </View>
-              <Boton texto="Proceder al pago  →" onPress={() => router.navigate('/checkout')} />
+                            <Boton texto="Proceder al pago  →" onPress={() => router.navigate('/checkout')} />
             </View>
-          ) : null
+          ) : undefined
         }
+        
         ListEmptyComponent={
           <View style={e.tarjeta}>
             <Text style={e.total}>Tu carrito está vacío</Text>

@@ -1,6 +1,18 @@
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Text, TextInput, View } from 'react-native';
+import {
+  Image,
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
+
 import { Boton, Tarjeta } from '@/components/base';
 import { colores, espacio } from '@/constants/tema';
 import { inicio, useApp } from '@/context/app';
@@ -14,21 +26,27 @@ const opciones: [string, Rol[]][] = [
   ['Cliente y emprendedor', ['cliente', 'emprendedor']],
 ];
 
-const estiloInput = {
-  borderWidth: 1, borderColor: '#ccc', borderRadius: 8, padding: 12, backgroundColor: '#fff',
-} as const;
-
 export default function Login() {
   const { iniciarSesion, iniciarSesionApi } = useApp();
+
   const [run, setRun] = useState('');
   const [clave, setClave] = useState('');
   const [error, setError] = useState('');
   const [cargando, setCargando] = useState(false);
+  const [mostrarClave, setMostrarClave] = useState(false);
 
   const entrar = async () => {
     if (cargando) return;
+
     setError('');
+
+    if (!run.trim() || !clave) {
+      setError('Completa todos los campos.');
+      return;
+    }
+
     setCargando(true);
+
     try {
       const rol = await iniciarSesionApi(run.trim(), clave);
       router.replace(inicio[rol]);
@@ -40,31 +58,254 @@ export default function Login() {
   };
 
   return (
-    <View style={{ flex: 1, justifyContent: 'center', padding: espacio.l, backgroundColor: colores.fondo }}>
-      <Tarjeta>
-        {USAR_API ? (
-          <>
-            <Text style={{ fontSize: 18, fontWeight: '700' }}>Iniciar sesión</Text>
-            <TextInput
-              style={estiloInput} placeholder="RUN (ej. 12345678-9)" autoCapitalize="none"
-              autoCorrect={false} value={run} onChangeText={setRun}
-            />
-            <TextInput
-              style={estiloInput} placeholder="Contraseña" secureTextEntry autoCapitalize="none"
-              value={clave} onChangeText={setClave} onSubmitEditing={entrar}
-            />
-            {error ? <Text style={{ color: '#b00020' }}>{error}</Text> : null}
-            <Boton texto={cargando ? 'Entrando…' : 'Entrar'} onPress={entrar} />
-          </>
-        ) : (
-          <>
-            <Text style={{ fontSize: 18, fontWeight: '700' }}>Entrar como (prueba)</Text>
-            {opciones.map(([texto, roles]) => (
-              <Boton key={texto} texto={texto} onPress={() => { iniciarSesion(roles); router.replace(inicio[roles[0]]); }} />
-            ))}
-          </>
-        )}
-      </Tarjeta>
-    </View>
+    <KeyboardAvoidingView
+      style={estilos.pantalla}
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+    >
+      <ScrollView
+        contentContainerStyle={estilos.contenedor}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+      >
+        {/* Logo y nombre */}
+        <View style={estilos.encabezado}>
+          <Image
+            source={require('../../assets/images/logo.png')}
+            style={estilos.logo}
+            resizeMode="contain"
+          />
+
+          <Text style={estilos.nombre}>
+            LAGUITO LIBRE
+          </Text>
+        </View>
+
+        {/* Formulario */}
+        <View style={estilos.formulario}>
+          <Tarjeta>
+            {USAR_API ? (
+              <>
+                <Text style={estilos.titulo}>
+                  Iniciar sesión
+                </Text>
+
+                {/* RUN */}
+                <View style={estilos.grupoCampo}>
+                  <Text style={estilos.etiqueta}>RUN</Text>
+
+                  <TextInput
+                    style={estilos.input}
+                    placeholder="12345678-9"
+                    placeholderTextColor={colores.textoSecundario}
+                    accessibilityLabel="RUN"
+                    autoCapitalize="characters"
+                    autoCorrect={false}
+                    value={run}
+                    onChangeText={setRun}
+                  />
+                </View>
+
+                {/* Contraseña */}
+                <View style={estilos.grupoCampo}>
+                  <Text style={estilos.etiqueta}>
+                    Contraseña
+                  </Text>
+
+                  <View style={estilos.campoClave}>
+                    <TextInput
+                      style={estilos.inputClave}
+                      placeholder="••••••••"
+                      placeholderTextColor={colores.textoSecundario}
+                      accessibilityLabel="Contraseña"
+                      secureTextEntry={!mostrarClave}
+                      autoCapitalize="none"
+                      autoCorrect={false}
+                      value={clave}
+                      onChangeText={setClave}
+                      onSubmitEditing={entrar}
+                    />
+
+                    <Pressable
+                      onPress={() => setMostrarClave(!mostrarClave)}
+                      style={estilos.botonOjo}
+                      accessibilityRole="button"
+                      accessibilityLabel={
+                        mostrarClave
+                          ? 'Ocultar contraseña'
+                          : 'Mostrar contraseña'
+                      }
+                    >
+                      <Ionicons
+                        name={
+                          mostrarClave
+                            ? 'eye-off-outline'
+                            : 'eye-outline'
+                        }
+                        size={23}
+                        color={colores.textoSecundario}
+                      />
+                    </Pressable>
+                  </View>
+                </View>
+
+                {/* Mensaje de error */}
+                {error ? (
+                  <Text style={estilos.error}>
+                    {error}
+                  </Text>
+                ) : null}
+
+                {/* Iniciar sesión */}
+                <Boton
+                  texto={
+                    cargando
+                      ? 'Iniciando sesión…'
+                      : 'Iniciar sesión'
+                  }
+                  onPress={entrar}
+                  deshabilitado={cargando}
+                />
+
+                {/* Crear cuenta */}
+                <Pressable
+                  style={estilos.botonRegistro}
+                  accessibilityRole="button"
+                  onPress={() => router.push('/registro')}
+                >
+                  <Text style={estilos.enlace}>
+                    Crear cuenta
+                  </Text>
+                </Pressable>
+              </>
+            ) : (
+              <>
+                <Text style={estilos.titulo}>
+                  Entrar como (prueba)
+                </Text>
+
+                {opciones.map(([texto, roles]) => (
+                  <Boton
+                    key={texto}
+                    texto={texto}
+                    onPress={() => {
+                      iniciarSesion(roles);
+                      router.replace(inicio[roles[0]]);
+                    }}
+                  />
+                ))}
+              </>
+            )}
+          </Tarjeta>
+        </View>
+      </ScrollView>
+    </KeyboardAvoidingView>
   );
 }
+
+const estilos = StyleSheet.create({
+  pantalla: {
+    flex: 1,
+    backgroundColor: colores.fondo,
+  },
+
+  contenedor: {
+    flexGrow: 1,
+    justifyContent: 'center',
+    paddingHorizontal: espacio.l,
+    paddingVertical: 40,
+  },
+
+  encabezado: {
+    alignItems: 'center',
+    marginBottom: 28,
+    gap: 20,
+  },
+
+  logo: {
+    width: 130,
+    height: 130,
+  },
+
+  nombre: {
+    color: colores.blanco,
+    fontSize: 24,
+    fontWeight: '700',
+    textAlign: 'center',
+  },
+
+  formulario: {
+    width: '100%',
+    maxWidth: 450,
+    alignSelf: 'center',
+  },
+
+  titulo: {
+    fontSize: 24,
+    fontWeight: '700',
+    color: colores.texto,
+    marginBottom: 8,
+  },
+
+  grupoCampo: {
+    gap: 8,
+    marginBottom: 4,
+  },
+
+  etiqueta: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: colores.textoSecundario,
+  },
+
+  input: {
+    minHeight: 52,
+    borderWidth: 1,
+    borderColor: colores.borde,
+    borderRadius: 10,
+    paddingHorizontal: 14,
+    fontSize: 16,
+    color: colores.texto,
+    backgroundColor: colores.blanco,
+  },
+
+  campoClave: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    minHeight: 52,
+    borderWidth: 1,
+    borderColor: colores.borde,
+    borderRadius: 10,
+    backgroundColor: colores.blanco,
+  },
+
+  inputClave: {
+    flex: 1,
+    minHeight: 52,
+    paddingHorizontal: 14,
+    fontSize: 16,
+    color: colores.texto,
+  },
+
+  botonOjo: {
+    minWidth: 48,
+    minHeight: 48,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+
+  botonRegistro: {
+    alignItems: 'center',
+    paddingVertical: 14,
+  },
+
+  enlace: {
+    color: colores.primario,
+    fontSize: 17,
+    fontWeight: '700',
+  },
+
+  error: {
+    color: '#C62828',
+    fontSize: 14,
+  },
+});
