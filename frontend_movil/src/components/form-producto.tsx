@@ -1,3 +1,4 @@
+import { File } from 'expo-file-system';
 import * as ImagePicker from 'expo-image-picker';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
@@ -11,11 +12,10 @@ const vacio = { nombre: '', categoria: '', sku: '', descripcion: '', precio: '',
 
 async function subirFoto(uri: string): Promise<string> {
   const datos = new FormData();
-  const png = uri.toLowerCase().endsWith('.png');
-  datos.append('archivo', { uri, name: png ? 'foto.png' : 'foto.jpg', type: png ? 'image/png' : 'image/jpeg' } as any);
+  datos.append('archivo', new File(uri) as any);
   const res = await fetch(`${API_URL}/api/uploads/fotos`, { method: 'POST', headers: { Authorization: `Bearer ${await leerToken()}` }, body: datos });
   const cuerpo = await res.json().catch(() => null);
-  if (!res.ok) throw new Error(cuerpo?.detail ?? cuerpo?.error ?? 'No se pudo subir la foto.');
+  if (!res.ok) throw new Error(cuerpo?.detail ?? cuerpo?.error ?? cuerpo?.message ?? 'No se pudo subir la foto.');
   return cuerpo.url;
 }
 
