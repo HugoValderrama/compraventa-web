@@ -131,3 +131,194 @@ export function formatoFechaComunidad(valor: string): string {
     year: 'numeric',
   });
 }
+
+// ==========================================
+// MIS RESEÑAS
+// ==========================================
+
+export const MAXIMO_COMENTARIO = 100;
+
+export const ETIQUETAS_ESTRELLAS = [
+  'Muy Malo',
+  'Malo',
+  'Regular',
+  'Bueno',
+  'Muy Bueno',
+];
+
+export type ResenaCliente = {
+  id: string;
+  titulo: string;
+  calificacion: number;
+  comentario: string;
+  fecha: string;
+};
+
+export type PendienteCalificar = {
+  id: string;
+  nombre: string;
+};
+
+export type DatosResenas = {
+  resenas: ResenaCliente[];
+  pendientes: PendienteCalificar[];
+};
+
+// Datos de demostración
+
+let resenasDemo: ResenaCliente[] = [
+  {
+    id: 'RES-0002',
+    titulo: 'Kit de herramientas Pro (Premium)',
+    calificacion: 4,
+    comentario:
+      'Excelente calidad, llegó antes de lo esperado. Muy recomendado.',
+    fecha: '2026-09-15',
+  },
+  {
+    id: 'RES-0001',
+    titulo: 'Servicio de consultoría en TI',
+    calificacion: 5,
+    comentario:
+      'Servicio profesional y muy puntual. Superó mis expectativas.',
+    fecha: '2024-09-20',
+  },
+];
+
+let pendientesDemo: PendienteCalificar[] = [
+  {
+    id: 'PEN-0001',
+    nombre: 'Mouse ergonómico Logitech',
+  },
+  {
+    id: 'PEN-0002',
+    nombre: 'Teclado mecánico Keychron K2',
+  },
+];
+
+// Formatear fecha
+
+export function formatearFechaResena(
+  iso: string
+): string {
+  const meses = [
+    'Ene', 'Feb', 'Mar', 'Abr',
+    'May', 'Jun', 'Jul', 'Ago',
+    'Sep', 'Oct', 'Nov', 'Dic',
+  ];
+
+  const [anio, mes, dia] = iso
+    .slice(0, 10)
+    .split('-');
+
+  if (!anio || !mes || !dia || !meses[Number(mes) - 1]) {
+    return '';
+  }
+
+  return `${dia} ${meses[Number(mes) - 1]} ${anio}`;
+}
+
+// Validar calificación y comentario
+
+export function validarResena(datos: {
+  calificacion: number;
+  comentario: string;
+}) {
+  const { calificacion } = datos;
+  const comentario = datos.comentario.trim();
+
+  if (
+    !Number.isInteger(calificacion) ||
+    calificacion < 1 ||
+    calificacion > 5
+  ) {
+    throw new Error(
+      'Selecciona una calificación de 1 a 5 estrellas.'
+    );
+  }
+
+  if (comentario.length > MAXIMO_COMENTARIO) {
+    throw new Error(
+      `El comentario puede tener hasta ${MAXIMO_COMENTARIO} caracteres.`
+    );
+  }
+
+  return {
+    calificacion,
+    comentario,
+  };
+}
+
+// Obtener reseñas y compras pendientes
+
+export async function cargarResenas(): Promise<DatosResenas> {
+  if (USAR_API) {
+    throw new Error(
+      'La conexión de Mis reseñas al backend está pendiente.'
+    );
+  }
+
+  return {
+    resenas: resenasDemo.map(r => ({ ...r })),
+    pendientes: pendientesDemo.map(p => ({ ...p })),
+  };
+}
+
+// Publicar una reseña
+
+export async function enviarResena(
+  pendienteId: string,
+  datos: {
+    calificacion: number;
+    comentario: string;
+  }
+): Promise<ResenaCliente> {
+  const limpio = validarResena(datos);
+
+  if (USAR_API) {
+    throw new Error(
+      'La publicación de reseñas en el backend está pendiente.'
+    );
+  }
+
+  const pendiente = pendientesDemo.find(
+    p => p.id === pendienteId
+  );
+
+  if (!pendiente) {
+    throw new Error(
+      'Ese producto ya no está pendiente por calificar.'
+    );
+  }
+
+  const siguiente = resenasDemo.reduce(
+    (max, r) =>
+      Math.max(
+        max,
+        Number(r.id.replace('RES-', ''))
+      ),
+    0
+  ) + 1;
+
+  const hoy = new Date();
+
+  const anio = hoy.getFullYear();
+  const mes = String(hoy.getMonth() + 1).padStart(2, '0');
+  const dia = String(hoy.getDate()).padStart(2, '0');
+
+  const nueva: ResenaCliente = {
+    id: `RES-${String(siguiente).padStart(4, '0')}`,
+    titulo: pendiente.nombre,
+    calificacion: limpio.calificacion,
+    comentario: limpio.comentario,
+    fecha: `${anio}-${mes}-${dia}`,
+  };
+
+  resenasDemo = [nueva, ...resenasDemo];
+
+  pendientesDemo = pendientesDemo.filter(
+    p => p.id !== pendienteId
+  );
+
+  return { ...nueva };
+}
