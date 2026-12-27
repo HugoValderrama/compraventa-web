@@ -1,5 +1,10 @@
-import { PantallaProvisional } from '@/components/pantalla-provisional';
+import { useFocusEffect } from 'expo-router';
+import { useCallback, useState } from 'react';
+import { ServicioFormulario } from '@/components/servicio-formulario';
 
-export default function Pantalla() {
-  return <PantallaProvisional titulo="Nuevo servicio" />;
+export default function NuevoServicio() {
+  const [vez, setVez] = useState(0);
+  // Deja el formulario limpio al salir de la pantalla.
+  useFocusEffect(useCallback(() => () => setVez((n) => n + 1), []));
+  return <ServicioFormulario key={vez} />;
 }
