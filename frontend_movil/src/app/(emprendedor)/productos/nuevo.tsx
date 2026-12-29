@@ -1,5 +1,5 @@
-import { PantallaProvisional } from '@/components/pantalla-provisional';
+import { FormProducto } from '@/components/form-producto';
 
-export default function Pantalla() {
-  return <PantallaProvisional titulo="Nuevo producto" />;
+export default function Nuevo() {
+  return <FormProducto />;
 }
