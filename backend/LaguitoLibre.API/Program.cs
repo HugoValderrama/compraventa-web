@@ -65,7 +65,12 @@ var origins = builder.Configuration
     .Get<string[]>();
 
 if (origins is null || origins.Length == 0)
-    origins = ["http://localhost:5173", "http://127.0.0.1:5173"];
+    origins = [
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
+        "http://localhost:8081",
+        "http://127.0.0.1:8081"
+    ];
 
 // El nombre de la política debe coincidir con app.UseCors("Frontend") más abajo.
 builder.Services.AddCors(options =>

@@ -7,7 +7,12 @@ import { inicio, useApp } from '@/context/app';
 import type { Rol } from '@/types';
 
 type Icono = ComponentProps<typeof Ionicons>['name'];
-type Props = { rol: Rol; visibles: [string, string, Icono][]; ocultas: [string, string][]; botones?: [string, Icono, Href][] };
+type Props = {
+    rol: Rol;
+    visibles: [string, string, Icono, string?][];
+    ocultas: [string, string][];
+    botones?: [string, Icono, Href][];
+};
 
 export function Pestanas({ rol, visibles, ocultas, botones = [] }: Props) {
   const { listo, usuario, modo } = useApp();
@@ -36,22 +41,23 @@ export function Pestanas({ rol, visibles, ocultas, botones = [] }: Props) {
           </View>
         ),
       }}>
-      {visibles.map(([name, title, icono]) => (
-        <Tabs.Screen
-          key={name}
-          name={name}
-          options={{
-            title,
-            tabBarIcon: ({ focused }) => (
-              <Ionicons
-                name={icono}
-                size={22}
-                color={focused ? colores.primario : colores.textoSecundario}
-              />
-            ),
-          }}
-        />
-      ))}
+        {visibles.map(([name, title, icono, headerTitle]) => (
+            <Tabs.Screen
+                key={name}
+                name={name}
+                options={{
+                    title,
+                    headerTitle: headerTitle ?? title,
+                    tabBarIcon: ({ focused }) => (
+                        <Ionicons
+                            name={icono}
+                            size={22}
+                            color={focused ? colores.primario : colores.textoSecundario}
+                        />
+                    ),
+                }}
+            />
+        ))}
       {ocultas.map(([name, title]) => (
         <Tabs.Screen key={name} name={name} options={{ title, href: null }} />
       ))}

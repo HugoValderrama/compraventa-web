@@ -1,5 +1,14 @@
 export type Rol = 'cliente' | 'emprendedor' | 'admin';
-export type Usuario = { id: number | string; nombre: string; roles: Rol[] };
+export type Usuario = {
+  id: number | string;
+  nombre: string;
+  roles: Rol[];
+  run?: string;
+  correo?: string;
+  fechaNacimiento?: string;
+  anioRegistro?: string | number;
+  direccionActual?: string;
+};
 export type EstadoPedido = 'Recibido' | 'En preparación' | 'Enviado' | 'Entregado' | 'Cancelado';
 export type ItemPedido = { productoId: number; nombre: string; variante?: string; sku?: string; cantidad: number; precio: number };
 export type Despacho = { tipo: 'retiro' | 'despacho'; direccion?: string; empresa?: string; seguimiento?: string; fechaEstimada?: string; ultimaActualizacion?: string; ubicacionActual?: string };
