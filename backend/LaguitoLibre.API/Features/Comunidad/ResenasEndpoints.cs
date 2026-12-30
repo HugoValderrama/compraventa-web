@@ -10,6 +10,139 @@ namespace LaguitoLibre.API.Features.Comunidad;
 
 internal static class ResenasEndpoints
 {
+
+internal static async Task<IResult> Mias(
+    AppDbContext db,
+    ClaimsPrincipal user,
+    CancellationToken ct)
+{
+    var run = ComunidadConsultas.Run(user);
+
+    if (run is null)
+        return Results.Unauthorized();
+
+    await using var tx = await db.Database.BeginTransactionAsync(
+        IsolationLevel.RepeatableRead, ct);
+
+    // RESEÑAS DE PRODUCTOS
+
+    var resenasProductos = await db.Produce
+        .AsNoTracking()
+        .Where(p => p.Venta.ClienteId == run)
+        .Select(p => new ResenaClienteDto
+        {
+            Id = p.CalificacionId,
+            Tipo = "producto",
+            PublicacionId = p.ProductoId,
+            VentaId = p.VentaId,
+            Titulo = p.Producto.Nombre,
+            Calificacion = p.Calificacion.Puntuacion,
+            Comentario = p.Calificacion.Comentario,
+            Fecha = p.Calificacion.Fecha
+        })
+        .ToListAsync(ct);
+
+    // RESEÑAS DE SERVICIOS
+
+    var resenasServicios = await db.Evalua
+        .AsNoTracking()
+        .Where(e => e.Adquiere.Venta.ClienteId == run)
+        .Select(e => new ResenaClienteDto
+        {
+            Id = e.CalificacionId,
+            Tipo = "servicio",
+            PublicacionId = e.ServicioId,
+            VentaId = e.VentaId,
+            Titulo = e.Adquiere.Servicio.Nombre,
+            Calificacion = e.Calificacion.Puntuacion,
+            Comentario = e.Calificacion.Comentario,
+            Fecha = e.Calificacion.Fecha
+        })
+        .ToListAsync(ct);
+
+    // PRODUCTOS PENDIENTES DE CALIFICAR
+
+    var pendientesProductos = await db.Compra
+        .AsNoTracking()
+        .Where(c =>
+            c.Venta.ClienteId == run &&
+            c.Venta.Estadopago == "Pagada" &&
+            c.Venta.EmprendedorId != run &&
+            c.Producto.EmprendedorId == c.Venta.EmprendedorId &&
+            !c.Venta.Produce.Any(p =>
+                p.ProductoId == c.ProductoId))
+        .Select(c => new
+        {
+            c.VentaId,
+            PublicacionId = c.ProductoId,
+            Nombre = c.Producto.Nombre,
+            Fecha = c.Venta.Fechaventa
+        })
+        .Distinct()
+        .ToListAsync(ct);
+
+    // SERVICIOS PENDIENTES DE CALIFICAR
+
+    var pendientesServicios = await db.Adquiere
+        .AsNoTracking()
+        .Where(a =>
+            a.Venta.ClienteId == run &&
+            a.Venta.Estadopago == "Pagada" &&
+            a.Venta.EmprendedorId != run &&
+            a.Servicio.EmprendedorId == a.Venta.EmprendedorId &&
+            a.Evalua == null)
+        .Select(a => new
+        {
+            a.VentaId,
+            PublicacionId = a.ServicioId,
+            Nombre = a.Servicio.Nombre,
+            Fecha = a.Venta.Fechaventa
+        })
+        .Distinct()
+        .ToListAsync(ct);
+
+    // UNIFICAR HISTORIAL
+
+    var resenas = resenasProductos
+        .Concat(resenasServicios)
+        .OrderByDescending(r => r.Fecha)
+        .ThenByDescending(r => r.Id)
+        .ToList();
+
+    // UNIFICAR PENDIENTES
+
+    var pendientes = pendientesProductos
+        .Select(p => new PendienteCalificarDto
+        {
+            Id = $"producto-{p.VentaId}-{p.PublicacionId}",
+            Tipo = "producto",
+            PublicacionId = p.PublicacionId,
+            VentaId = p.VentaId,
+            Nombre = p.Nombre,
+            Fecha = p.Fecha
+        })
+        .Concat(pendientesServicios.Select(s =>
+            new PendienteCalificarDto
+            {
+                Id = $"servicio-{s.VentaId}-{s.PublicacionId}",
+                Tipo = "servicio",
+                PublicacionId = s.PublicacionId,
+                VentaId = s.VentaId,
+                Nombre = s.Nombre,
+                Fecha = s.Fecha
+            }))
+        .OrderByDescending(p => p.Fecha)
+        .ToList();
+
+    await tx.CommitAsync(ct);
+
+    return Results.Ok(new
+    {
+        resenas,
+        pendientes
+    });
+}
+
     internal static async Task<IResult> Listar(AppDbContext db, TimeProvider clock, ClaimsPrincipal user,
         CancellationToken ct, string? tipo = null, int? publicacionId = null, int pagina = 1, int tamanoPagina = 12)
     {

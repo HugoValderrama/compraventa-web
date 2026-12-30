@@ -136,7 +136,7 @@ export function formatoFechaComunidad(valor: string): string {
 // MIS RESEÑAS
 // ==========================================
 
-export const MAXIMO_COMENTARIO = 100;
+export const MAXIMO_COMENTARIO = 300;
 
 export const ETIQUETAS_ESTRELLAS = [
   'Muy Malo',
@@ -157,6 +157,10 @@ export type ResenaCliente = {
 export type PendienteCalificar = {
   id: string;
   nombre: string;
+  tipo?: 'producto' | 'servicio';
+  publicacionId?: number;
+  ventaId?: number;
+  fecha?: string;
 };
 
 export type DatosResenas = {
@@ -253,9 +257,22 @@ export function validarResena(datos: {
 
 export async function cargarResenas(): Promise<DatosResenas> {
   if (USAR_API) {
-    throw new Error(
-      'La conexión de Mis reseñas al backend está pendiente.'
-    );
+    const datos = await api<{
+      resenas: (Omit<ResenaCliente, 'id' | 'comentario'> & {
+        id: number; comentario: string | null;
+      })[];
+      pendientes: PendienteCalificar[];
+    }>('/api/resenas/mias');
+    if (!datos || !Array.isArray(datos.resenas) ||
+        !Array.isArray(datos.pendientes)) {
+      throw new Error('La respuesta de reseñas no tiene el formato esperado.');
+    }
+    return {
+      resenas: datos.resenas.map(r => ({
+        ...r, id: String(r.id), comentario: r.comentario ?? '',
+      })),
+      pendientes: datos.pendientes,
+    };
   }
 
   return {
@@ -267,18 +284,34 @@ export async function cargarResenas(): Promise<DatosResenas> {
 // Publicar una reseña
 
 export async function enviarResena(
-  pendienteId: string,
+  pendienteSeleccionado: PendienteCalificar,
   datos: {
     calificacion: number;
     comentario: string;
   }
 ): Promise<ResenaCliente> {
   const limpio = validarResena(datos);
+  const pendienteId = pendienteSeleccionado.id;
 
   if (USAR_API) {
-    throw new Error(
-      'La publicación de reseñas en el backend está pendiente.'
-    );
+    const { tipo, publicacionId, ventaId, nombre } = pendienteSeleccionado;
+    if ((tipo !== 'producto' && tipo !== 'servicio') ||
+        typeof publicacionId !== 'number' || !Number.isInteger(publicacionId) || publicacionId <= 0 ||
+        typeof ventaId !== 'number' || !Number.isInteger(ventaId) || ventaId <= 0) {
+      throw new Error('La compra seleccionada no tiene identificadores válidos.');
+    }
+    const nueva = await api<{
+      id: number; puntuacion: number; comentario: string | null; fecha: string;
+    }>('/api/resenas', {
+      metodo: 'POST',
+      cuerpo: { tipo, publicacionId, ventaId,
+        puntuacion: limpio.calificacion, comentario: limpio.comentario },
+    });
+    return {
+      id: String(nueva.id), titulo: nombre,
+      calificacion: nueva.puntuacion,
+      comentario: nueva.comentario ?? '', fecha: nueva.fecha,
+    };
   }
 
   const pendiente = pendientesDemo.find(

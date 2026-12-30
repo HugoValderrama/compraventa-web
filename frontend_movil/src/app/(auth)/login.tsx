@@ -1,3 +1,4 @@
+
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
 import { useState } from 'react';
@@ -26,6 +27,21 @@ const opciones: [string, Rol[]][] = [
   ['Cliente y emprendedor', ['cliente', 'emprendedor']],
 ];
 
+// Formato del RUN, sin validar matemáticamente el DV.
+function formatearRun(valor: string) {
+  const limpio = valor
+    .toUpperCase()
+    .replace(/[^0-9K]/g, '')
+    .slice(0, 9);
+
+  if (limpio.length <= 1) return limpio.replace(/\D/g, '');
+
+  const cuerpo = limpio.slice(0, -1).replace(/\D/g, '');
+  const dv = limpio.slice(-1);
+
+  return `${cuerpo}-${dv}`;
+}
+
 export default function Login() {
   const { iniciarSesion, iniciarSesionApi } = useApp();
 
@@ -35,6 +51,12 @@ export default function Login() {
   const [cargando, setCargando] = useState(false);
   const [mostrarClave, setMostrarClave] = useState(false);
 
+  // Validaciones del formulario.
+  const runCompleto = /^\d{7,8}-[0-9K]$/.test(run);
+
+  const formularioValido =
+    runCompleto && clave.length > 0;
+
   const entrar = async () => {
     if (cargando) return;
 
@@ -42,6 +64,11 @@ export default function Login() {
 
     if (!run.trim() || !clave) {
       setError('Completa todos los campos.');
+      return;
+    }
+
+    if (!runCompleto) {
+      setError('Ingresa un RUN con formato válido.');
       return;
     }
 
@@ -94,15 +121,30 @@ export default function Login() {
                   <Text style={estilos.etiqueta}>RUN</Text>
 
                   <TextInput
-                    style={estilos.input}
+                    style={[
+                      estilos.input,
+                      run.length >= 9 && !runCompleto
+                        ? estilos.inputError
+                        : null,
+                    ]}
                     placeholder="12345678-9"
                     placeholderTextColor={colores.textoSecundario}
                     accessibilityLabel="RUN"
                     autoCapitalize="characters"
                     autoCorrect={false}
+                    maxLength={12}
                     value={run}
-                    onChangeText={setRun}
+                    onChangeText={(valor) => {
+                      setRun(formatearRun(valor));
+                      setError('');
+                    }}
                   />
+
+                  {run.length >= 9 && !runCompleto ? (
+                    <Text style={estilos.error}>
+                      Revisa el formato del RUN.
+                    </Text>
+                  ) : null}
                 </View>
 
                 {/* Contraseña */}
@@ -121,7 +163,10 @@ export default function Login() {
                       autoCapitalize="none"
                       autoCorrect={false}
                       value={clave}
-                      onChangeText={setClave}
+                      onChangeText={(valor) => {
+                        setClave(valor);
+                        setError('');
+                      }}
                       onSubmitEditing={entrar}
                     />
 
@@ -163,7 +208,9 @@ export default function Login() {
                       : 'Iniciar sesión'
                   }
                   onPress={entrar}
-                  deshabilitado={cargando}
+                  deshabilitado={
+                    !formularioValido || cargando
+                  }
                 />
 
                 {/* Crear cuenta */}
@@ -266,6 +313,10 @@ const estilos = StyleSheet.create({
     fontSize: 16,
     color: colores.texto,
     backgroundColor: colores.blanco,
+  },
+
+  inputError: {
+    borderColor: '#C62828',
   },
 
   campoClave: {

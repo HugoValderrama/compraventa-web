@@ -15,6 +15,7 @@ import { Ionicons } from '@expo/vector-icons';
 
 import { colores } from '@/constants/tema';
 import { Boton, Tarjeta } from '@/components/base';
+import { USAR_API } from '@/services/api';
 
 import {
   cargarResenas,
@@ -250,12 +251,12 @@ export default function MisResenas() {
 
     try {
       const nueva = await enviarResena(
-        seleccionada.id,
-        {
-          calificacion,
-          comentario,
-        }
-      );
+  seleccionada,
+  {
+    calificacion,
+    comentario,
+  }
+);
 
       setResenas(previas => [
         nueva,
@@ -273,8 +274,11 @@ export default function MisResenas() {
       setPestana('resenas');
 
       setMensaje(
-        `¡Gracias! Tu reseña de "${nueva.titulo}" fue publicada en el modo demostración.`
+        USAR_API
+          ? `¡Gracias! Tu reseña de "${nueva.titulo}" fue publicada.`
+          : `¡Gracias! Tu reseña de "${nueva.titulo}" fue publicada en el modo demostración.`
       );
+      if (USAR_API) setIntento(n => n + 1);
     } catch (err) {
       setError(
         err instanceof Error
@@ -561,7 +565,7 @@ export default function MisResenas() {
               {seleccionada && (
                 <Tarjeta>
                   <Text style={e.tituloFormulario}>
-                    Calificar producto
+                    {seleccionada.tipo === 'servicio' ? 'Calificar servicio' : 'Calificar producto'}
                   </Text>
 
                   <Text style={e.nombreProducto}>

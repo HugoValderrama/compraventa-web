@@ -34,6 +34,7 @@ import {
   formatoPrecio,
   stockTotal,
   STOCK_BAJO,
+  MAXIMO_PREGUNTA,
   type Producto,
   type Pregunta,
   type Resena,
@@ -61,8 +62,16 @@ export default function Pantalla() {
 
   const [producto, setProducto] = useState<Producto | null>(null);
   const [relacionados, setRelacionados] = useState<Producto[]>([]);
+  const [errorRelacionados, setErrorRelacionados] = useState('');
   const [preguntas, setPreguntas] = useState<Pregunta[]>([]);
   const [resenas, setResenas] = useState<Resena[]>([]);
+  const [promedio, setPromedio] = useState<number | null>(null);
+  const [totalResenas, setTotalResenas] = useState(0);
+  const [totalPaginasResenas, setTotalPaginasResenas] = useState(0);
+  const [paginaResenas, setPaginaResenas] = useState(1);
+  const [errorResenas, setErrorResenas] = useState('');
+  const [cargandoResenas, setCargandoResenas] = useState(false);
+  const [intentoResenas, setIntentoResenas] = useState(0);
 
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState('');
@@ -80,6 +89,8 @@ export default function Pantalla() {
     useState<Pestana>('Especificaciones');
 
   const [textoPregunta, setTextoPregunta] = useState('');
+  const [errorPreguntas, setErrorPreguntas] = useState('');
+  const [mensajePregunta, setMensajePregunta] = useState('');
   const [recarga, setRecarga] = useState(0);
 
   // =====================================
@@ -95,8 +106,16 @@ export default function Pantalla() {
       setAviso('');
       setProducto(null);
       setRelacionados([]);
+      setErrorRelacionados('');
       setPreguntas([]);
+      setErrorPreguntas('');
+      setMensajePregunta('');
       setResenas([]);
+      setPromedio(null);
+      setTotalResenas(0);
+      setTotalPaginasResenas(0);
+      setPaginaResenas(1);
+      setErrorResenas('');
       setCantidad(1);
       setFotoActual(0);
       setErrorFoto(false);
@@ -126,31 +145,43 @@ export default function Pantalla() {
         }
 
         setProducto(p);
-        setFavorito(estaEnDeseos(id));
+setFavorito(false);
 
+if (!USAR_API || (usuario && modo === 'cliente')) {
+  try {
+    const guardado = await estaEnDeseos(id);
+    setFavorito(guardado);
+  } catch (error) {
+    console.error('Error al consultar favoritos:', error);
+  }
+}
         if (p.variantes.length === 1) {
           setVarianteId(p.variantes[0].id);
         }
 
-        const [rel, preg, res] = await Promise.allSettled([
+        const [rel, preg] = await Promise.allSettled([
           obtenerRelacionados(id),
           obtenerPreguntas(id),
-          obtenerResenas(id),
         ]);
 
         if (!vigente) return;
 
         if (rel.status === 'fulfilled') {
-          setRelacionados(rel.value);
-        }
+  setRelacionados(rel.value);
+} else {
+  setErrorRelacionados(
+    rel.reason instanceof Error
+      ? rel.reason.message
+      : 'No se pudieron cargar los productos relacionados.'
+  );
+}
 
         if (preg.status === 'fulfilled') {
           setPreguntas(preg.value);
+        } else {
+          setErrorPreguntas(preg.reason instanceof Error ? preg.reason.message : 'No se pudieron cargar las preguntas.');
         }
 
-        if (res.status === 'fulfilled') {
-          setResenas(res.value);
-        }
       } catch (e) {
         if (vigente) {
           setError(
@@ -199,10 +230,25 @@ export default function Pantalla() {
     ? precioVigente(producto)
     : { precio: 0, precioNormal: null, descuento: 0 };
 
-  const promedio = resenas.length
-    ? resenas.reduce((suma, r) => suma + r.estrellas, 0) /
-      resenas.length
-    : 0;
+  useEffect(() => {
+    if (cargando || !producto || producto.id !== id) return;
+    let vigente = true;
+    setCargandoResenas(true);
+    setErrorResenas('');
+    obtenerResenas(id, paginaResenas)
+      .then(datos => {
+        if (!vigente) return;
+        setResenas(datos.items);
+        setPromedio(datos.promedio);
+        setTotalResenas(datos.total);
+        setTotalPaginasResenas(datos.totalPaginas);
+      })
+      .catch(err => {
+        if (vigente) setErrorResenas(err instanceof Error ? err.message : 'No se pudieron cargar las reseñas.');
+      })
+      .finally(() => { if (vigente) setCargandoResenas(false); });
+    return () => { vigente = false; };
+  }, [id, producto, cargando, paginaResenas, intentoResenas]);
 
   // =====================================
   // AGREGAR AL CARRITO
@@ -312,10 +358,10 @@ export default function Pantalla() {
       setFavorito(resultado);
 
       setAviso(
-        resultado
-          ? 'Producto agregado a favoritos de demostración.'
-          : 'Producto eliminado de favoritos de demostración.'
-      );
+  resultado
+    ? 'Producto agregado a la lista de deseos.'
+    : 'Producto eliminado de la lista de deseos.'
+);
     } catch (e) {
       setAviso(
         e instanceof Error
@@ -366,10 +412,11 @@ export default function Pantalla() {
   async function enviarPregunta() {
     if (!producto || !esCliente || ocupado) return;
 
+    setMensajePregunta('');
     const texto = textoPregunta.trim();
 
-    if (!texto || texto.length > 100) {
-      setAviso('Escribe una pregunta de 1 a 100 caracteres.');
+    if (!texto || texto.length > MAXIMO_PREGUNTA) {
+      setMensajePregunta(`Escribe una pregunta de 1 a ${MAXIMO_PREGUNTA} caracteres.`);
       return;
     }
 
@@ -382,11 +429,11 @@ export default function Pantalla() {
         usuario?.nombre ?? 'Usuario'
       );
 
-      setPreguntas((anteriores) => [nueva, ...anteriores]);
+      setPreguntas((anteriores) => [nueva, ...anteriores.filter((p) => p.id !== nueva.id)]);
       setTextoPregunta('');
-      setAviso('Tu pregunta de demostración fue enviada.');
+      setMensajePregunta(USAR_API ? 'Tu pregunta fue enviada correctamente.' : 'Tu pregunta de demostración fue enviada.');
     } catch (e) {
-      setAviso(
+      setMensajePregunta(
         e instanceof Error
           ? e.message
           : 'No se pudo enviar la pregunta.'
@@ -586,7 +633,7 @@ export default function Pantalla() {
               </Text>
             )}
 
-            {resenas.length > 0 && (
+            {totalResenas > 0 && promedio !== null && (
               <Pressable
                 style={e.fila}
                 onPress={() => setPestana('Reseñas')}
@@ -599,7 +646,7 @@ export default function Pantalla() {
 
                 <Text style={e.textoSecundario}>
                   {promedio.toFixed(1).replace('.', ',')}
-                  {' '}({resenas.length} reseñas)
+                  {' '}({totalResenas} reseñas)
                 </Text>
               </Pressable>
             )}
@@ -969,7 +1016,7 @@ export default function Pantalla() {
                     {p === 'Preguntas'
                       ? ` (${preguntas.length})`
                       : p === 'Reseñas'
-                        ? ` (${resenas.length})`
+                        ? ` (${totalResenas})`
                         : ''}
                   </Text>
                 </Pressable>
@@ -1020,13 +1067,14 @@ export default function Pantalla() {
                   Preguntas sobre el producto
                 </Text>
 
-                {USAR_API && (
-                  <Text style={e.textoSecundario}>
-                    El servicio de preguntas todavía no está conectado.
-                  </Text>
+                {!!errorPreguntas && (
+                  <>
+                    <Text style={e.textoSecundario}>{errorPreguntas}</Text>
+                    <Boton texto="Reintentar carga" secundario onPress={() => setRecarga((n) => n + 1)} />
+                  </>
                 )}
 
-                {esCliente && !USAR_API && (
+                {esCliente && (
                   <>
                     <TextInput
                       value={textoPregunta}
@@ -1034,16 +1082,16 @@ export default function Pantalla() {
                       placeholder="Escribe tu pregunta..."
                       placeholderTextColor="#999999"
                       multiline
-                      maxLength={100}
+                      maxLength={MAXIMO_PREGUNTA}
                       style={e.campoPregunta}
                     />
 
                     <Text style={e.contador}>
-                      {textoPregunta.length}/100
+                      {textoPregunta.length}/{MAXIMO_PREGUNTA}
                     </Text>
 
                     <Boton
-                      texto="Enviar pregunta"
+                      texto={ocupado ? "Enviando..." : "Enviar pregunta"}
                       onPress={enviarPregunta}
                       deshabilitado={
                         !textoPregunta.trim() || ocupado
@@ -1060,7 +1108,11 @@ export default function Pantalla() {
                   />
                 )}
 
-                {!USAR_API && preguntas.length === 0 && (
+                {!!mensajePregunta && (
+                  <Text style={e.textoAviso}>{mensajePregunta}</Text>
+                )}
+
+                {!errorPreguntas && preguntas.length === 0 && (
                   <Text style={e.textoSecundario}>
                     Todavía no hay preguntas.
                   </Text>
@@ -1100,11 +1152,14 @@ export default function Pantalla() {
                   Opiniones de compradores
                 </Text>
 
-                {USAR_API ? (
-                  <Text style={e.textoSecundario}>
-                    El servicio de reseñas todavía no está conectado.
-                  </Text>
-                ) : resenas.length === 0 ? (
+                {cargandoResenas ? (
+                  <ActivityIndicator color={colores.primario} />
+                ) : errorResenas ? (
+                  <>
+                    <Text style={e.textoSecundario}>{errorResenas}</Text>
+                    <Boton texto="Reintentar carga" secundario onPress={() => setIntentoResenas(n => n + 1)} />
+                  </>
+                ) : totalResenas === 0 || promedio === null ? (
                   <Text style={e.textoSecundario}>
                     Este producto todavía no tiene reseñas.
                   </Text>
@@ -1122,7 +1177,7 @@ export default function Pantalla() {
                   </View>
                 )}
 
-                {resenas.map((r) => (
+                {!cargandoResenas && !errorResenas && resenas.map((r) => (
                   <View key={r.id} style={e.comentario}>
                     <Text style={e.subtitulo}>
                       {r.autor}
@@ -1152,6 +1207,13 @@ export default function Pantalla() {
                     </Text>
                   </View>
                 ))}
+                {!cargandoResenas && !errorResenas && totalPaginasResenas > 1 && (
+                  <View style={e.seccion}>
+                    <Text style={e.textoSecundario}>Página {paginaResenas} de {totalPaginasResenas}</Text>
+                    <Boton texto="Anterior" secundario deshabilitado={paginaResenas <= 1} onPress={() => setPaginaResenas(n => n - 1)} />
+                    <Boton texto="Siguiente" secundario deshabilitado={paginaResenas >= totalPaginasResenas} onPress={() => setPaginaResenas(n => n + 1)} />
+                  </View>
+                )}
               </View>
             )}
           </Tarjeta>
@@ -1163,11 +1225,11 @@ export default function Pantalla() {
               Productos relacionados
             </Text>
 
-            {USAR_API ? (
-              <Text style={e.textoSecundario}>
-                Servicio de productos relacionados pendiente de conexión.
-              </Text>
-            ) : relacionados.length === 0 ? (
+            {errorRelacionados ? (
+  <Text style={e.textoSecundario}>
+    {errorRelacionados}
+  </Text>
+) : relacionados.length === 0 ? (
               <Text style={e.textoSecundario}>
                 No hay productos relacionados por ahora.
               </Text>

@@ -54,6 +54,25 @@ export type Resena = {
 };
 
 export const STOCK_BAJO = 10;
+export const MAXIMO_PREGUNTA = 300;
+
+type PreguntaApi = {
+  id: number;
+  autor: string;
+  texto: string;
+  fecha: string;
+  respuesta: { texto: string; fecha: string } | null;
+};
+
+function normalizarPregunta(p: PreguntaApi): Pregunta {
+  return {
+    id: String(p.id),
+    autor: p.autor,
+    texto: p.texto,
+    fecha: p.fecha.slice(0, 10),
+    respuesta: p.respuesta?.texto ?? null,
+  };
+}
 
 export function normalizarProducto(raw: any): Producto {
   const etiquetas = Array.isArray(raw.tamaños)
@@ -364,10 +383,66 @@ export async function obtenerProducto(
   return productosDemo.find((p) => p.id === id) ?? null;
 }
 
+type ProductoRelacionadoApi = {
+  id: number;
+  nombre: string;
+  descripcion: string | null;
+  precioBase: number;
+  precio: number;
+  enOferta: boolean;
+  calificacion: number | null;
+  totalResenas: number;
+  edadMinima: number;
+  tieneVariantes: boolean;
+  stockDisponible: number;
+  disponible: boolean;
+  fechaPublicacion: string;
+  emprendedorId: string;
+  tiendaNombre: string;
+  categorias: {
+    id: number;
+    nombre: string;
+  }[];
+};
+
 export async function obtenerRelacionados(
   id: string
 ): Promise<Producto[]> {
-  if (USAR_API) return [];
+  if (USAR_API) {
+    const datos = await api<{
+      productoId: number;
+      items: ProductoRelacionadoApi[];
+      moneda: string;
+    }>(
+      `/api/productos/${encodeURIComponent(id)}/relacionados?limite=4`,
+      { auth: false }
+    );
+
+    if (!Array.isArray(datos?.items)) {
+      throw new Error(
+        'Formato de productos relacionados inesperado.'
+      );
+    }
+
+    return datos.items.map((p) =>
+      normalizarProducto({
+        id: p.id,
+        nombre: p.nombre,
+        descripcion: p.descripcion ?? '',
+        precio: p.precio,
+        emprendedorId: p.emprendedorId,
+        categoria: p.categorias?.[0]?.nombre ?? 'Productos',
+        stock: p.stockDisponible,
+        restriccionEdad: p.edadMinima >= 18,
+        activo: true,
+        fotos: [],
+        tienda: {
+          id: p.emprendedorId,
+          nombre: p.tiendaNombre,
+        },
+      })
+    );
+  }
 
   const producto = productosDemo.find((p) => p.id === id);
 
@@ -382,17 +457,78 @@ export async function obtenerRelacionados(
 export async function obtenerPreguntas(
   id: string
 ): Promise<Pregunta[]> {
-  if (USAR_API) return [];
+  if (USAR_API) {
+    const preguntas = new Map<string, Pregunta>();
+    let pagina = 1;
+    let totalPaginas = 1;
+    do {
+      const datos = await api<{ items: PreguntaApi[]; totalPaginas: number }>(
+        `/api/preguntas?tipo=producto&publicacionId=${encodeURIComponent(id)}&pagina=${pagina}&tamanoPagina=100`,
+        { auth: false }
+      );
+      if (!Array.isArray(datos?.items) || !Number.isSafeInteger(datos.totalPaginas) || datos.totalPaginas < 0) {
+        throw new Error('Formato de preguntas inesperado.');
+      }
+      for (const item of datos.items) {
+        const pregunta = normalizarPregunta(item);
+        preguntas.set(pregunta.id, pregunta);
+      }
+      totalPaginas = datos.totalPaginas;
+      pagina++;
+    } while (pagina <= totalPaginas);
+    return [...preguntas.values()];
+  }
 
   return [...(preguntasDemo[id] ?? [])];
 }
 
-export async function obtenerResenas(
-  id: string
-): Promise<Resena[]> {
-  if (USAR_API) return [];
+export type ResenasProducto = {
+  items: Resena[];
+  promedio: number | null;
+  total: number;
+  totalPaginas: number;
+};
 
-  return [...(resenasDemo[id] ?? [])];
+type ResenaApi = {
+  id: number;
+  autor: string;
+  puntuacion: number;
+  comentario: string | null;
+  fecha: string;
+};
+
+export async function obtenerResenas(
+  id: string,
+  pagina = 1
+): Promise<ResenasProducto> {
+  if (USAR_API) {
+    const datos = await api<{
+      items: ResenaApi[];
+      promedio: number | null;
+      total: number;
+      totalPaginas: number;
+    }>(`/api/resenas?tipo=producto&publicacionId=${encodeURIComponent(id)}&pagina=${pagina}&tamanoPagina=12`, { auth: false });
+    if (!Array.isArray(datos?.items) ||
+        !Number.isSafeInteger(datos.total) || datos.total < 0 ||
+        !Number.isSafeInteger(datos.totalPaginas) || datos.totalPaginas < 0 ||
+        (datos.promedio !== null && (!Number.isFinite(datos.promedio) || datos.promedio < 1 || datos.promedio > 5))) {
+      throw new Error('Formato de reseñas inesperado.');
+    }
+    return {
+      items: datos.items.map(r => ({
+        id: String(r.id), autor: r.autor, estrellas: r.puntuacion,
+        comentario: r.comentario ?? '', fecha: r.fecha.slice(0, 10),
+      })),
+      promedio: datos.promedio, total: datos.total, totalPaginas: datos.totalPaginas,
+    };
+  }
+  const todas = resenasDemo[id] ?? [];
+  return {
+    items: todas.slice((pagina - 1) * 12, pagina * 12),
+    promedio: todas.length ? todas.reduce((s, r) => s + r.estrellas, 0) / todas.length : null,
+    total: todas.length,
+    totalPaginas: Math.ceil(todas.length / 12),
+  };
 }
 
 export async function crearPregunta(
@@ -400,18 +536,21 @@ export async function crearPregunta(
   texto: string,
   autor: string
 ): Promise<Pregunta> {
-  if (USAR_API) {
-    throw new Error(
-      'El servicio de preguntas aún no está conectado.'
-    );
+  const limpio = texto.trim();
+  if (!limpio || limpio.length > MAXIMO_PREGUNTA) {
+    throw new Error(`La pregunta debe tener entre 1 y ${MAXIMO_PREGUNTA} caracteres.`);
   }
 
-  const limpio = texto.trim();
-
-  if (!limpio || limpio.length > 100) {
-    throw new Error(
-      'La pregunta debe tener entre 1 y 100 caracteres.'
-    );
+  if (USAR_API) {
+    const publicacionId = Number(id);
+    if (!Number.isSafeInteger(publicacionId) || publicacionId <= 0) {
+      throw new Error('Identificador de producto inválido.');
+    }
+    const nueva = await api<PreguntaApi>('/api/preguntas', {
+      metodo: 'POST',
+      cuerpo: { tipo: 'producto', publicacionId, texto: limpio },
+    });
+    return normalizarPregunta(nueva);
   }
 
   const nueva: Pregunta = {
@@ -430,7 +569,26 @@ export async function crearPregunta(
   return nueva;
 }
 
-export function estaEnDeseos(id: string): boolean {
+export async function estaEnDeseos(
+  id: string
+): Promise<boolean> {
+  if (USAR_API) {
+    const deseos = await api<{
+      idBien: number;
+      tipo: string;
+    }[]>('/api/deseos');
+
+    if (!Array.isArray(deseos)) {
+      throw new Error('Formato de lista de deseos inesperado.');
+    }
+
+    return deseos.some(
+      (d) =>
+        d.tipo === 'producto' &&
+        String(d.idBien) === id
+    );
+  }
+
   return deseosDemo.has(id);
 }
 
@@ -438,9 +596,16 @@ export async function cambiarDeseo(
   id: string
 ): Promise<boolean> {
   if (USAR_API) {
-    throw new Error(
-      'La lista de deseos aún no está conectada.'
+    const guardado = await estaEnDeseos(id);
+
+    await api(
+      `/api/deseos/productos/${encodeURIComponent(id)}`,
+      {
+        metodo: guardado ? 'DELETE' : 'POST',
+      }
     );
+
+    return !guardado;
   }
 
   if (deseosDemo.has(id)) {
