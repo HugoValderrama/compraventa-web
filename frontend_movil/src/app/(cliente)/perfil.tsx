@@ -24,6 +24,7 @@ const OPCIONES_ACTIVIDAD: OpcionMenu[] = [
     { titulo: 'Mis compras', ruta: '/compras' },
     { titulo: 'Mis cotizaciones', ruta: '/cotizaciones' },
     { titulo: 'Mis preguntas', ruta: '/preguntas' },
+    { titulo: 'Mis reseñas', ruta: '/resenas' },
     { titulo: 'Mensajería', ruta: '/mensajeria' },
 ];
 
