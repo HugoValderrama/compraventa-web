@@ -1,3 +1,4 @@
+using Roles = LaguitoLibre.API.Features.Roles;
 using System.Security.Claims;
 using LaguitoLibre.API.DTOs.Common;
 using LaguitoLibre.API.DTOs.Compras;
@@ -9,7 +10,7 @@ namespace LaguitoLibre.API.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
-[Authorize(Roles = "cliente")]
+[Authorize(Roles = Roles.Cliente)]
 public class ComprasController : ControllerBase
 {
     private readonly CompraClienteService _compras;

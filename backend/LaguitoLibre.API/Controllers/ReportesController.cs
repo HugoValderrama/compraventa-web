@@ -1,3 +1,4 @@
+using LaguitoLibre.API.Features;
 using System.Security.Claims;
 using LaguitoLibre.API.DTOs.Reportes;
 using LaguitoLibre.API.Services;
@@ -34,7 +35,7 @@ public class ReportesController : ControllerBase
 
     // GET: api/reportes/historial/pdf?desde=&hasta=&clienteId=  (clienteId solo lo respeta el admin)
     [HttpGet("historial/pdf")]
-    [Authorize(Roles = "cliente,administrador")]
+    [Authorize(Roles = Roles.Cliente + "," + Roles.Admin)]
     public async Task<IActionResult> Historial([FromQuery] DateOnly? desde, [FromQuery] DateOnly? hasta,
         [FromQuery] string? clienteId)
     {
@@ -58,7 +59,7 @@ public class ReportesController : ControllerBase
 
     // GET: api/reportes/ventas?desde=&hasta=&texto=&transporte=&pagina=1&tamano=20  (frame 42, solo admin)
     [HttpGet("ventas")]
-    [Authorize(Roles = "administrador")]
+    [Authorize(Roles = Roles.Admin)]
     [ProducesResponseType(typeof(ReporteVentasResponseDto), StatusCodes.Status200OK)]
     public async Task<IActionResult> Ventas([FromQuery] ReporteVentasFiltroDto filtro) =>
         Ok(await _reportes.ListarVentasAsync(filtro));

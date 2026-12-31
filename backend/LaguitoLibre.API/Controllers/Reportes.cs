@@ -502,7 +502,7 @@ public class AdminReportesController(AppDbContext db) : ControllerBase
 public record VentaListadoDto(int Id, DateTime Fecha, string ClienteId, string Cliente, long Total, string Estado);
 
 [ApiController]
-[Route("api/admin/ventas")]
+[Route("api/admin/ventas/resumen")]
 [Authorize(Roles = Roles.Admin)]
 public class AdminVentasController(AppDbContext db) : ControllerBase
 {

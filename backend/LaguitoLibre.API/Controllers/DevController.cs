@@ -1,3 +1,4 @@
+using Roles = LaguitoLibre.API.Features.Roles;
 using System.Security.Claims;
 using System.Text;
 using LaguitoLibre.API.Data;
@@ -38,9 +39,9 @@ public class DevController : ControllerBase
             return NotFound(new { detail = $"No existe un usuario con RUN {run}." });
 
         var roles = new List<string>();
-        if (await _db.Cliente.AnyAsync(c => c.UsuarioId == run)) roles.Add("cliente");
-        if (await _db.Emprendedor.AnyAsync(e => e.UsuarioId == run)) roles.Add("emprendedor");
-        if (await _db.Administrador.AnyAsync(a => a.UsuarioId == run)) roles.Add("administrador");
+        if (await _db.Cliente.AnyAsync(c => c.UsuarioId == run)) roles.Add(Roles.Cliente);
+        if (await _db.Emprendedor.AnyAsync(e => e.UsuarioId == run)) roles.Add(Roles.Emprendedor);
+        if (await _db.Administrador.AnyAsync(a => a.UsuarioId == run)) roles.Add(Roles.Admin);
 
         var claims = new List<Claim> { new(ClaimTypes.NameIdentifier, run) };
         claims.AddRange(roles.Select(r => new Claim(ClaimTypes.Role, r)));
