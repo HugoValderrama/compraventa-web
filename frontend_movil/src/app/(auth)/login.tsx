@@ -242,6 +242,15 @@ export default function Login() {
                 ))}
               </>
             )}
+
+            <Pressable
+              style={estilos.botonRegistro}
+              accessibilityRole="button"
+              onPress={() => { explorar(); router.replace('/'); }}
+            >
+              <Text style={estilos.enlace}>Explorar sin cuenta</Text>
+            </Pressable>
+
           </Tarjeta>
         </View>
       </ScrollView>
