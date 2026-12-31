@@ -10,6 +10,8 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.IdentityModel.Tokens;
 
+using LaguitoLibre.API.Features;
+using LaguitoLibre.API.Services;
 var builder = WebApplication.CreateBuilder(args);
 
 // ---------- Base de datos (PostgreSQL) ----------
@@ -84,6 +86,21 @@ builder.Services.AddProblemDetails();
 builder.Services.Configure<RouteHandlerOptions>(
     options => options.ThrowOnBadRequest = false);
 builder.Services.AddOpenApi();
+
+// ---------- Servicios de la aplicación ----------
+builder.Services.AddScoped<AdminDashboardService>();
+builder.Services.AddScoped<AdminVentaService>();
+builder.Services.AddScoped<CategoriaService>();
+builder.Services.AddScoped<CheckoutService>();
+builder.Services.AddScoped<CompraClienteService>();
+builder.Services.AddScoped<CotizacionReporteService>();
+builder.Services.AddScoped<DespachoService>();
+builder.Services.AddScoped<PdfService>();
+builder.Services.AddScoped<PedidoDetalleService>();
+builder.Services.AddScoped<PedidoListadoService>();
+builder.Services.AddScoped<PedidoService>();
+builder.Services.AddScoped<ReporteService>();
+builder.Services.AddHostedService<CotizacionesVencimientoService>();
 
 // Primero se crea app.
 var app = builder.Build();
