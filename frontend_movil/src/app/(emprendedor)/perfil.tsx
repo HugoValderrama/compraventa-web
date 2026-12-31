@@ -7,6 +7,7 @@ import { ModalEditarPerfil } from '@/components/editar-perfil';
 import { colores, espacio } from '@/constants/tema';
 import { inicio, useApp } from '@/context/app';
 import { USAR_API } from '@/services/api';
+import { obtenerMiEmpresa } from '@/services/perfil';
 import {
     formatearFechaChile,
     obtenerAnio,

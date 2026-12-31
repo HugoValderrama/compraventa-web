@@ -1,3 +1,4 @@
+import { USAR_API } from '@/services/api';
 import { Ionicons } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
@@ -124,10 +125,10 @@ export default function DetallePedido() {
           <FilaDato etiqueta="Entrega estimada" valor={d.fechaEstimada ? fechaCorta(d.fechaEstimada) : '—'} />
           {editable ? <Boton texto="Editar datos de despacho" secundario onPress={() => setEditando(true)} /> : null}
 
-          {puedeCancelar(pedido) || pedido.cancelacionSolicitada ? <View style={e.linea} /> : null}
+          {(!USAR_API && puedeCancelar(pedido)) || pedido.cancelacionSolicitada ? <View style={e.linea} /> : null}
           {pedido.cancelacionSolicitada ? (
             <Text style={{ fontWeight: '700', color: colores.texto }}>Cancelación solicitada</Text>
-          ) : puedeCancelar(pedido) ? (
+          ) : !USAR_API && puedeCancelar(pedido) ? (
             <>
               <Text style={e.sub}>¿Hay un problema con la compra?</Text>
               <Pressable accessibilityRole="button" onPress={() => setCancelando(true)} style={e.enlace}>

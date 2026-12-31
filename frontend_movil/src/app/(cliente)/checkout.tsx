@@ -1,12 +1,14 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { router, Tabs } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { router, Tabs, useFocusEffect } from 'expo-router';
+import { useCallback, useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Boton, Campo, HojaInferior, Tarjeta } from '@/components/base';
 import { colores, espacio, radio } from '@/constants/tema';
 import { useApp } from '@/context/app';
-import { getAddresses } from '@/services/direcciones';
+import { USAR_API } from '@/services/api';
+import { comprar, costoEnvio } from '@/services/carrito';
+import { obtenerDirecciones } from '@/services/direcciones';
 import { createOrder } from '@/services/pedidos';
 import type { Direccion } from '@/types';
 import { formatearFecha, hoyISO, pesos, sumarDias } from '@/utils/formato';
@@ -36,7 +38,7 @@ function Opcion({ activa, titulo, detalle, onPress }: { activa: boolean; titulo:
 }
 
 export default function Checkout() {
-  const { items, setItems, usuario } = useApp();
+  const { items, setItems, usuario, recargarCarrito } = useApp();
   const [paso, setPaso] = useState(0);
   const [direcciones, setDirecciones] = useState<Direccion[]>([]);
   const [elegida, setElegida] = useState(1);
@@ -46,12 +48,28 @@ export default function Checkout() {
   const [metodo, setMetodo] = useState<'tarjeta' | 'transferencia'>('tarjeta');
   const [tarjeta, setTarjeta] = useState({ numero: '', expira: '', cvv: '' });
   const [error, setError] = useState('');
+  const [envio, setEnvio] = useState(USAR_API ? 0 : DESPACHO);
+  const [tipoTarjeta, setTipoTarjeta] = useState<'Crédito' | 'Débito'>('Débito');
+  const [codigo, setCodigo] = useState('');
   const [enviando, setEnviando] = useState(false);
   const [orden, setOrden] = useState<{ id: number; total: number } | null>(null);
 
+  useFocusEffect(useCallback(() => {
+    if (!USAR_API) return;
+    const fallo = (e: any) => setError(e.message);
+    setError('');
+    recargarCarrito().catch(fallo);
+    costoEnvio().then(setEnvio).catch(fallo);
+    obtenerDirecciones().then((lista) => {
+      setDirecciones(lista.map((d) => ({ id: d.id, nombre: d.alias || d.comuna, calle: `${d.calle} ${d.numero}, ${d.comuna}` })));
+      setElegida((actual) => (lista.some((d) => d.id === actual) ? actual : lista[0]?.id ?? 0));
+    }).catch(fallo);
+  }, [recargarCarrito]));
+
   useEffect(() => {
+    if (USAR_API) return;
     (async () => {
-      const base = await getAddresses();
+      const base: typeof direcciones = [];
       try {
         const guardado = await AsyncStorage.getItem('direcciones');
         const { lista, preferida } = guardado ? JSON.parse(guardado) : { lista: base, preferida: base[0]?.id };
@@ -64,7 +82,7 @@ export default function Checkout() {
   }, []);
 
   const productos = items.reduce((s, i) => s + i.precio * i.cantidad, 0);
-  const total = productos + DESPACHO;
+  const total = productos + envio;
   const calle = direcciones.find((d) => d.id === elegida)?.calle ?? '';
 
   const guardarDireccion = () => {
@@ -86,9 +104,22 @@ export default function Checkout() {
   const pagar = async () => {
     const valida = tarjeta.numero.replace(/\s/g, '').length >= 13 && /^(0[1-9]|1[0-2])\/\d{2}$/.test(tarjeta.expira) && /^\d{3,4}$/.test(tarjeta.cvv);
     if (metodo === 'tarjeta' && !valida) return setError('Revisa los datos de la tarjeta (expiración MM/AA)');
+    if (metodo === 'transferencia' && USAR_API && !/^[A-Za-z0-9-]{6,30}$/.test(codigo.trim()))
+      return setError('Ingresa el código de la transferencia (6 a 30 letras o números)');
     setError('');
     setEnviando(true);
     try {
+      if (USAR_API) {
+        const digitos = tarjeta.numero.replace(/\D/g, '');
+        // Solo viajan los 6 primeros y 4 últimos dígitos; nunca el número completo ni el CVV.
+        const r = await comprar(metodo === 'tarjeta'
+          ? { tipo: tipoTarjeta, nombre: digitos.startsWith('4') ? 'Visa' : digitos.startsWith('5') ? 'Mastercard' : 'Tarjeta', bin: digitos.slice(0, 6), ultimosDigitos: digitos.slice(-4) }
+          : { tipo: 'Transferencia', nombre: 'Transferencia bancaria', codigoTransferencia: codigo.trim() }, elegida);
+        setOrden({ id: r.ventas[0].idVenta, total: r.ventas.reduce((s, v) => s + v.totalAPagar, 0) });
+        setPaso(2);
+        recargarCarrito().catch(() => {});
+        return;
+      }
       // Los datos de la tarjeta no se guardan ni se envían.
       const pedido = await createOrder({
         fecha: hoyISO(), cliente: usuario?.nombre ?? '', estado: 'Recibido', envio: DESPACHO,
@@ -99,8 +130,8 @@ export default function Checkout() {
       setOrden({ id: pedido.id, total });
       setItems([]);
       setPaso(2);
-    } catch {
-      setError('No se pudo realizar el pedido. Intenta de nuevo.');
+    } catch (e: any) {
+      setError(e?.message ?? 'No se pudo realizar el pedido. Intenta de nuevo.');
     } finally {
       setEnviando(false);
     }
@@ -129,7 +160,7 @@ export default function Checkout() {
         </View>
       ))}
       <Fila a="Productos" b={pesos(productos)} />
-      <Fila a="Despacho" b={pesos(DESPACHO)} />
+      <Fila a="Despacho" b={pesos(envio)} />
       <Fila a="Total" b={pesos(total)} fuerte />
     </Tarjeta>
   );
@@ -193,7 +224,7 @@ export default function Checkout() {
                 {direcciones.map((d) => (
                   <Opcion key={d.id} activa={d.id === elegida} titulo={d.nombre} detalle={d.calle} onPress={() => setElegida(d.id)} />
                 ))}
-                <Pressable accessibilityRole="button" style={e.tactil} onPress={() => setNueva({})}>
+                <Pressable accessibilityRole="button" style={e.tactil} onPress={() => (USAR_API ? router.push('/direccion-form') : setNueva({}))}>
                   <Text style={e.negritaAzul}>+  Agregar nueva dirección</Text>
                 </Pressable>
               </Tarjeta>
@@ -215,6 +246,9 @@ export default function Checkout() {
                 <Opcion activa={metodo === 'tarjeta'} titulo="Tarjeta de crédito o débito" onPress={() => setMetodo('tarjeta')} />
                 {metodo === 'tarjeta' && (
                   <>
+                    {(['Débito', 'Crédito'] as const).map((t) => (
+                      <Opcion key={t} activa={tipoTarjeta === t} titulo={t} onPress={() => setTipoTarjeta(t)} />
+                    ))}
                     <Campo etiqueta="Número de tarjeta" placeholder="•••• •••• •••• XXXX" keyboardType="number-pad" maxLength={23}
                       value={tarjeta.numero} onChangeText={(numero) => setTarjeta({ ...tarjeta, numero })} />
                     <Campo etiqueta="Expiración" placeholder="MM/AA" maxLength={5}
@@ -228,6 +262,9 @@ export default function Checkout() {
                   </>
                 )}
                 <Opcion activa={metodo === 'transferencia'} titulo="Transferencia bancaria (Khipu / Webpay)" onPress={() => setMetodo('transferencia')} />
+                {metodo === 'transferencia' && (
+                  <Campo etiqueta="Código de la transferencia" value={codigo} onChangeText={setCodigo} maxLength={30} />
+                )}
               </Tarjeta>
               {resumen}
               {aviso}

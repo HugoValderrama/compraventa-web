@@ -43,7 +43,7 @@ function formatearRun(valor: string) {
 }
 
 export default function Login() {
-  const { iniciarSesion, iniciarSesionApi } = useApp();
+  const { iniciarSesion, iniciarSesionApi, explorar } = useApp();
 
   const [run, setRun] = useState('');
   const [clave, setClave] = useState('');

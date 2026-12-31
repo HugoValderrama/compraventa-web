@@ -1,9 +1,11 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { router } from 'expo-router';
-import { useState } from 'react';
-import { FlatList, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { router, useFocusEffect } from 'expo-router';
+import { useCallback, useState } from 'react';
+import { Alert, FlatList, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { colores, espacio, radio } from '@/constants/tema';
 import { useApp } from '@/context/app';
+import { USAR_API } from '@/services/api';
+import { cambiarCantidad, quitarDelCarrito } from '@/services/carrito';
 import { pesos } from '@/utils/formato';
 
 function Boton({ texto, onPress, secundario }: { texto: string; onPress: () => void; secundario?: boolean }) {
@@ -15,20 +17,27 @@ function Boton({ texto, onPress, secundario }: { texto: string; onPress: () => v
 }
 
 export default function Carrito() {
-  const { items, setItems } = useApp();
+  const { items, setItems, recargarCarrito } = useApp();
   const [porEliminar, setPorEliminar] = useState<number | null>(null);
   const total = items.reduce((suma, i) => suma + i.precio * i.cantidad, 0);
 
-  const cambiar = (id: number, paso: number) =>
-    setItems((actual) =>
-      actual.map((i) =>
-        i.id === id ? { ...i, cantidad: Math.min(i.stock, Math.max(1, i.cantidad + paso)) } : i,
-      ),
-    );
+  const fallo = (e: any) => Alert.alert('Carrito', e.message);
+  useFocusEffect(useCallback(() => { recargarCarrito().catch(fallo); }, [recargarCarrito]));
+
+  const cambiar = (id: number, paso: number) => {
+    const item = items.find((i) => i.id === id);
+    if (!item) return;
+    const cantidad = Math.min(item.stock, Math.max(1, item.cantidad + paso));
+    if (cantidad === item.cantidad) return;
+    if (USAR_API) cambiarCantidad(id, cantidad).then(recargarCarrito).catch(fallo);
+    else setItems((actual) => actual.map((i) => (i.id === id ? { ...i, cantidad } : i)));
+  };
 
   const eliminar = () => {
-    setItems((actual) => actual.filter((i) => i.id !== porEliminar));
+    const id = porEliminar!;
     setPorEliminar(null);
+    if (USAR_API) quitarDelCarrito(id).then(recargarCarrito).catch(fallo);
+    else setItems((actual) => actual.filter((i) => i.id !== id));
   };
 
   return (

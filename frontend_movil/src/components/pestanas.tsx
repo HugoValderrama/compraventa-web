@@ -1,5 +1,5 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { Redirect, router, Tabs, type Href } from 'expo-router';
+import { Redirect, router, Tabs, type Href, useSegments } from 'expo-router';
 import type { ComponentProps } from 'react';
 import { Pressable, View } from 'react-native';
 import { colores } from '@/constants/tema';
@@ -15,10 +15,18 @@ type Props = {
 };
 
 export function Pestanas({ rol, visibles, ocultas, botones = [] }: Props) {
-  const { listo, usuario, modo } = useApp();
+  const { listo, usuario, modo, invitado } = useApp();
+  const segmentos = useSegments() as string[];
   if (!listo) return null;
-  if (!usuario) return <Redirect href="/login" />;
-  if (modo !== rol) return <Redirect href={inicio[modo]} />;
+
+  const aqui = segmentos[0] === `(${rol})`;
+  const pantalla = segmentos[1];
+  const publica = rol === 'cliente' && (!pantalla || pantalla === 'catalogo');
+  const compartida = rol === 'cliente' && modo === 'emprendedor' &&
+    ['deseos', 'notificaciones', 'compras', 'direcciones', 'direccion-form'].includes(pantalla);
+
+  if (aqui && !usuario && !(invitado && publica)) return <Redirect href="/login" />;
+  if (aqui && usuario && modo !== rol && !compartida) return <Redirect href={inicio[modo]} />;
 
   return (
     <Tabs

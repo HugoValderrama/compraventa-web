@@ -1,54 +1,96 @@
 ﻿import { useEffect, useState } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { Boton, Campo, HojaInferior } from '@/components/base';
 import { colores, espacio } from '@/constants/tema';
 import { USAR_API } from '@/services/api';
 import {
     actualizarPerfil,
     fechaChileAIso,
+    formatearFechaChile,
+    obtenerPerfilEditable,
     separarNombreCompleto,
 } from '@/services/perfil';
+
+type Datos = {
+    nombreCompleto: string;
+    fechaNacimiento: string; // DD/MM/YYYY
+    direccionActual: string;
+};
 
 type Props = {
     visible: boolean;
     onCerrar: () => void;
-    datosIniciales: {
-        nombreCompleto: string;
-        fechaNacimiento: string; // DD/MM/YYYY
-        direccionActual: string;
-    };
-    onGuardado: (nuevosDatos: {
-        nombreCompleto: string;
-        fechaNacimiento: string;
-        direccionActual: string;
-    }) => void;
+    datosIniciales: Datos;
+    onGuardado: (nuevosDatos: Datos) => void;
 };
 
+const VACIO = { nombre1: '', nombre2: '', apellido1: '', apellido2: '', nacimiento: '' };
+
 export function ModalEditarPerfil({ visible, onCerrar, datosIniciales, onGuardado }: Props) {
-    const [nombre, setNombre] = useState('');
-    const [nacimiento, setNacimiento] = useState('');
-    const [direccion, setDireccion] = useState('');
+    const [form, setForm] = useState(VACIO);
+    const [cargando, setCargando] = useState(false);
+    const [listo, setListo] = useState(false);
     const [guardando, setGuardando] = useState(false);
     const [error, setError] = useState('');
+    const { height } = useWindowDimensions();
+
+    const cambiar = (campo: keyof typeof VACIO) => (valor: string) =>
+        setForm((actual) => ({ ...actual, [campo]: valor }));
 
     useEffect(() => {
-        if (visible) {
-            setNombre(datosIniciales.nombreCompleto);
-            setNacimiento(
-                datosIniciales.fechaNacimiento === 'No registrada' ? '' : datosIniciales.fechaNacimiento
-            );
-            setDireccion(
-                datosIniciales.direccionActual === 'Sin dirección registrada'
-                    ? ''
-                    : datosIniciales.direccionActual
-            );
-            setError('');
+        if (!visible) return;
+        let vigente = true;
+        setForm(VACIO);
+        setError('');
+        setListo(false);
+
+        if (!USAR_API) {
+            const fecha = datosIniciales.fechaNacimiento;
+            let partes = { nombre1: datosIniciales.nombreCompleto, nombre2: null as string | null, apellido1: '', apellido2: null as string | null };
+            try {
+                partes = separarNombreCompleto(datosIniciales.nombreCompleto);
+            } catch {
+                // Con una sola palabra queda como primer nombre
+            }
+            setForm({
+                nombre1: partes.nombre1,
+                nombre2: partes.nombre2 ?? '',
+                apellido1: partes.apellido1,
+                apellido2: partes.apellido2 ?? '',
+                nacimiento: fecha === 'No registrada' ? '' : fecha,
+            });
+            setListo(true);
+            return;
         }
-    }, [visible, datosIniciales]);
+
+        setCargando(true);
+        obtenerPerfilEditable()
+            .then((p) => {
+                if (!vigente) return;
+                setForm({
+                    nombre1: p.nombre1,
+                    nombre2: p.nombre2 ?? '',
+                    apellido1: p.apellido1,
+                    apellido2: p.apellido2 ?? '',
+                    nacimiento: p.fechaNacimiento ? formatearFechaChile(p.fechaNacimiento) : '',
+                });
+                setListo(true);
+            })
+            .catch((e: any) => vigente && setError(e?.message ?? 'No se pudo cargar el perfil.'))
+            .finally(() => vigente && setCargando(false));
+
+        return () => { vigente = false; };
+        // Solo al abrir, para no pisar lo que se está escribiendo
+    }, [visible]);
 
     const manejarGuardar = async () => {
-        if (!nombre.trim()) {
-            setError('El nombre completo es obligatorio.');
+        const nombre1 = form.nombre1.trim();
+        const nombre2 = form.nombre2.trim();
+        const apellido1 = form.apellido1.trim();
+        const apellido2 = form.apellido2.trim();
+
+        if (!nombre1 || !apellido1) {
+            setError('El primer nombre y el primer apellido son obligatorios.');
             return;
         }
 
@@ -57,17 +99,22 @@ export function ModalEditarPerfil({ visible, onCerrar, datosIniciales, onGuardad
 
         try {
             if (USAR_API) {
-                const partesNombre = separarNombreCompleto(nombre);
+                const fechaNacimiento = fechaChileAIso(form.nacimiento);
+                if (!fechaNacimiento) throw new Error('La fecha de nacimiento es obligatoria.');
+
                 await actualizarPerfil({
-                    ...partesNombre,
-                    fechaNacimiento: fechaChileAIso(nacimiento),
+                    nombre1,
+                    nombre2: nombre2 || null,
+                    apellido1,
+                    apellido2: apellido2 || null,
+                    fechaNacimiento,
                 });
             }
 
             onGuardado({
-                nombreCompleto: nombre.trim(),
-                fechaNacimiento: nacimiento.trim() || 'No registrada',
-                direccionActual: direccion.trim() || 'Sin dirección registrada',
+                nombreCompleto: [nombre1, nombre2, apellido1, apellido2].filter(Boolean).join(' '),
+                fechaNacimiento: form.nacimiento.trim() || 'No registrada',
+                direccionActual: datosIniciales.direccionActual,
             });
             onCerrar();
         } catch (e: any) {
@@ -79,54 +126,40 @@ export function ModalEditarPerfil({ visible, onCerrar, datosIniciales, onGuardad
 
     return (
         <HojaInferior visible={visible} onCerrar={onCerrar}>
-            <KeyboardAvoidingView
-                behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-                style={{ gap: espacio.m }}
-            >
-                {/* Indicador superior tipo BottomSheet */}
-                <View style={estilos.manilla} />
+            <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+                <ScrollView
+                    style={{ maxHeight: height * 0.7 }}
+                    contentContainerStyle={{ gap: espacio.m }}
+                    keyboardShouldPersistTaps="handled"
+                >
+                    <View style={estilos.manilla} />
+                    <Text style={estilos.titulo}>Editar perfil</Text>
 
-                <Text style={estilos.titulo}>Editar perfil</Text>
-
-                <Campo
-                    etiqueta="Nombre completo"
-                    placeholder="Nombre y apellidos"
-                    value={nombre}
-                    onChangeText={setNombre}
-                />
-
-                <Campo
-                    etiqueta="Fecha de nacimiento"
-                    placeholder="01/01/2000"
-                    value={nacimiento}
-                    onChangeText={setNacimiento}
-                    keyboardType="numbers-and-punctuation"
-                />
-
-                <Campo
-                    etiqueta="Dirección actual"
-                    placeholder="Calle Ejemplo 123, Osorno"
-                    value={direccion}
-                    onChangeText={setDireccion}
-                />
-
-                {error ? <Text style={estilos.error}>{error}</Text> : null}
-
-                <View style={{ marginTop: espacio.s, gap: espacio.m }}>
-                    <Boton
-                        texto={guardando ? 'Guardando...' : 'Guardar cambios'}
-                        onPress={manejarGuardar}
-                        deshabilitado={guardando}
+                    <Campo etiqueta="Primer nombre" value={form.nombre1} onChangeText={cambiar('nombre1')} />
+                    <Campo etiqueta="Segundo nombre (opcional)" value={form.nombre2} onChangeText={cambiar('nombre2')} />
+                    <Campo etiqueta="Primer apellido" value={form.apellido1} onChangeText={cambiar('apellido1')} />
+                    <Campo etiqueta="Segundo apellido (opcional)" value={form.apellido2} onChangeText={cambiar('apellido2')} />
+                    <Campo
+                        etiqueta="Fecha de nacimiento"
+                        placeholder="01/01/2000"
+                        value={form.nacimiento}
+                        onChangeText={cambiar('nacimiento')}
+                        keyboardType="numbers-and-punctuation"
                     />
 
-                    <Pressable
-                        accessibilityRole="button"
-                        onPress={onCerrar}
-                        style={estilos.botonCancelar}
-                    >
-                        <Text style={estilos.textoCancelar}>Cancelar</Text>
-                    </Pressable>
-                </View>
+                    {error ? <Text style={estilos.error}>{error}</Text> : null}
+
+                    <View style={{ marginTop: espacio.s, gap: espacio.m }}>
+                        <Boton
+                            texto={cargando ? 'Cargando...' : guardando ? 'Guardando...' : 'Guardar cambios'}
+                            onPress={manejarGuardar}
+                            deshabilitado={!listo || guardando}
+                        />
+                        <Pressable accessibilityRole="button" onPress={onCerrar} style={estilos.botonCancelar}>
+                            <Text style={estilos.textoCancelar}>Cancelar</Text>
+                        </Pressable>
+                    </View>
+                </ScrollView>
             </KeyboardAvoidingView>
         </HojaInferior>
     );
