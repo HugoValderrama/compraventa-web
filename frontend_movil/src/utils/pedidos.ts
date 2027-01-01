@@ -4,4 +4,4 @@ export function siguienteEstado(actual: EstadoPedido): EstadoPedido | null {
   const i = estados.indexOf(actual);
   return i >= 0 && i < estados.length - 1 ? estados[i + 1] : null;
 }
-export const totalPedido = (p: Pedido) => p.items.reduce((s, i) => s + i.precio * i.cantidad, p.envio);
+export const totalPedido = (p: Pedido) => p.montos?.total ?? p.items.reduce((s, i) => s + i.precio * i.cantidad, p.envio);

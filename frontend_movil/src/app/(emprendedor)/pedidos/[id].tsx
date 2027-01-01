@@ -105,6 +105,7 @@ export default function DetallePedido() {
           ))}
           <View style={e.linea} />
           <FilaDato etiqueta="Subtotal" valor={pesos(r.subtotal)} />
+          {r.rebaja > 1 ? <FilaDato etiqueta="Descuento" valor={`-${pesos(r.rebaja)}`} /> : null}
           <FilaDato etiqueta="Envío" valor={pesos(r.envio)} />
           <FilaDato etiqueta="Total" valor={pesos(r.total)} destacado />
           <Text style={e.sub}>{estaPagado(pedido) ? `Pago confirmado · ${pedido.medioPago ?? 'Medio no informado'} · Comprobante #P${pedido.id}` : 'Pago pendiente'}</Text>

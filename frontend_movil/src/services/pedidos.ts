@@ -116,6 +116,7 @@ function aPedido(d: any, cliente = ''): Pedido {
   return {
     id: d.idVenta, fecha: d.fecha, cliente, tienda: 'Emprendedor', estado, envio: d.costoEnvio,
     medioPago: d.pago?.tipo, pagado: d.estadoPago === 'Pagada',
+    montos: { neto: d.totalSinIva, iva: d.iva, descuento: d.descuento, total: d.totalAPagar },
     items: d.lineas.map((l: any) => ({ productoId: l.itemId, nombre: l.nombre, variante: l.variante ?? undefined, cantidad: l.cantidad, precio: l.precioUnitario })),
     despacho: x
       ? {

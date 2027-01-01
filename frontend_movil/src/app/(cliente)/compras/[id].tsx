@@ -130,6 +130,8 @@ export default function DetalleCompra() {
         <Text accessibilityRole="header" style={e.seccion}>Resumen de compra</Text>
         <FilaDato etiqueta="Valor neto" valor={pesos(r.neto)} />
         <FilaDato etiqueta="IVA (19%)" valor={pesos(r.iva)} />
+        {r.descuento > 0 ? <FilaDato etiqueta="Descuento" valor={`-${pesos(r.descuento)}`} /> : null}
+        {r.rebaja - r.descuento > 1 ? <Text style={e.sub}>Incluye un descuento aplicado a la venta.</Text> : null}
         <FilaDato etiqueta="Envío" valor={pesos(r.envio)} />
         <FilaDato etiqueta="Medio de pago" valor={compra.medioPago ?? 'No informado'} />
         <View style={e.separador} />
