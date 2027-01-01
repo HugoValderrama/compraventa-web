@@ -40,12 +40,12 @@ async function todosLosPedidos(): Promise<any[]> {
 export async function obtenerResumenEmprendedor(
     nombreFallback: string
 ): Promise<ResumenPanelEmprendedor> {
-    const [empresa, itemsPedidos, cotizacionesResp, conversaciones, dashboard] = await Promise.all([
+    const [empresa, itemsPedidos, cotizacionesResp, conversaciones, dashboard, calificaciones] = await Promise.all([
         obtenerMiEmpresa().catch(() => null),
         todosLosPedidos().catch(() => [] as any[]),
         api<any>('/api/cotizaciones-recibidas?estado=Solicitada').catch(() => []),
         obtenerConversaciones().catch(() => []),
-        api<any>('/api/emprendedor/dashboard').catch(() => null),
+        api<any>('/api/emprendedor/dashboard').catch(() => null), api<any>('/api/emprendedor/calificaciones').catch(() => null),
     ]);
 
     const listaCotizaciones: any[] = Array.isArray(cotizacionesResp)
@@ -90,8 +90,8 @@ export async function obtenerResumenEmprendedor(
         ventasMesCantidad,
         porPreparar,
         cotizacionesNuevas: listaCotizaciones.length,
-        calificacionPromedio: null,
-        calificacionTotal: 0,
+        calificacionPromedio: calificaciones?.promedio ?? null,
+        calificacionTotal: calificaciones?.total ?? 0,
         preguntasPendientes: Number(dashboard?.preguntasPendientes ?? 0),
         mensajesSinLeer,
     };
