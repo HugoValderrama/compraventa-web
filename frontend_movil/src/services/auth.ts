@@ -7,8 +7,8 @@ const ROL: Record<string, Rol> = { Administrador: 'admin', Emprendedor: 'emprend
 export async function login(run: string, clave: string): Promise<Usuario> {
   const r = await api<any>('/api/auth/login', { metodo: 'POST', auth: false, cuerpo: { run, clave } });
   const d = r?.data ?? r;
-  const rol = ROL[d?.rol];
-  if (!d?.token || !rol) throw new Error('Respuesta de inicio de sesión inesperada.');
+  const roles = ((d?.roles ?? [d?.rol]) as string[]).map((x) => ROL[x]).filter(Boolean);
+  if (!d?.token || !roles.length) throw new Error('Respuesta de inicio de sesión inesperada.');
   await guardarToken(d.token);
-  return { id: d.run, nombre: `${d.nombre} ${d.apellido}`.trim(), roles: [rol] };
+  return { id: d.run, nombre: `${d.nombre} ${d.apellido}`.trim(), roles };
 }

@@ -12,6 +12,8 @@ using Microsoft.IdentityModel.Tokens;
 
 using LaguitoLibre.API.Features;
 using LaguitoLibre.API.Services;
+QuestPDF.Settings.License = QuestPDF.Infrastructure.LicenseType.Community;
+
 var builder = WebApplication.CreateBuilder(args);
 
 // ---------- Base de datos (PostgreSQL) ----------

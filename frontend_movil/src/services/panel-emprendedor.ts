@@ -56,25 +56,19 @@ export async function obtenerResumenEmprendedor(
     let porPreparar = 0;
 
     for (const p of itemsPedidos) {
-        const estado = String(p?.estadoEnvio ?? p?.estado ?? '').toLowerCase();
-        if (estado === 'recibido' || estado === 'en preparación' || estado === 'en preparacion') {
+        const estado = String(p?.estadoPedido ?? '').toLowerCase();
+        const cancelado = /cancelad|anulad/.test(`${estado} ${p?.estadopago ?? ''}`.toLowerCase());
+
+        if (!cancelado && (estado === 'recibido' || estado === 'en preparación')) {
             porPreparar++;
         }
 
-        const fechaRaw = p?.fecha ?? p?.fechaVenta ?? p?.fechaventa;
-        const fecha = fechaRaw ? new Date(fechaRaw) : null;
-        const esEsteMes =
-            fecha &&
-            !isNaN(fecha.getTime()) &&
-            fecha.getMonth() === mesActual &&
-            fecha.getFullYear() === anioActual;
+        const fecha = new Date(p?.fechaventa);
+        const esEsteMes = fecha.getMonth() === mesActual && fecha.getFullYear() === anioActual;
 
-        const cancelado = estado === 'cancelado';
-        const pagado = p?.pagado !== false;
-
-        if (esEsteMes && !cancelado && pagado) {
+        if (esEsteMes && p?.estadopago === "Pagada") {
             ventasMesCantidad++;
-            ventasMesMonto += Number(p?.total ?? p?.montoTotal ?? 0);
+            ventasMesMonto += Number(p?.totalconiva ?? 0);
         }
     }
 

@@ -20,7 +20,7 @@ public class ReportesController : ControllerBase
     { _reportes = reportes; _cotizaciones = cotizaciones; _pdf = pdf; }
 
     private string Yo => User.FindFirstValue(ClaimTypes.NameIdentifier)!;
-    private bool EsAdmin => User.IsInRole("administrador");
+    private bool EsAdmin => User.IsInRole("Administrador");
 
     // GET: api/reportes/boleta/12/pdf  (cliente dueño, vendedor de esa venta, o admin)
     [HttpGet("boleta/{id:int}/pdf")]

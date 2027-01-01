@@ -4,7 +4,7 @@ import { Platform } from 'react-native';
 
 // Configurable por entorno: EXPO_PUBLIC_API_URL=http://192.168.x.x:7173
 export const API_URL = (process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:7173').replace(/\/$/, '');
-export const USAR_API = process.env.EXPO_PUBLIC_USAR_API === '1';
+export const USAR_API = !(__DEV__ && process.env.EXPO_PUBLIC_USAR_DEMO === '1');
 const TIMEOUT_MS = 15000;
 const CLAVE_TOKEN = 'token';
 
