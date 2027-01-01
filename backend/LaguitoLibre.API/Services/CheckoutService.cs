@@ -196,9 +196,9 @@ public class CheckoutService
             });
         }
         catch (DbUpdateException ex)
-        {
+        { Console.Error.WriteLine(ex);
             await tx.RollbackAsync();
-            return ServiceResult<CheckoutResponseDto>.Conflict("No se pudo completar la compra.", ex.InnerException?.Message);
+            return ServiceResult<CheckoutResponseDto>.Conflict("No se pudo completar la compra.");
         }
     }
 
@@ -323,10 +323,10 @@ public class CheckoutService
             });
         }
         catch (DbUpdateException ex)
-        {
+        { Console.Error.WriteLine(ex);
             await tx.RollbackAsync();
             return ServiceResult<CheckoutServicioResponseDto>.Conflict(
-                "No se pudo completar la contratación.", ex.InnerException?.Message);
+                "No se pudo completar la contratación.");
         }
     }
 

@@ -88,9 +88,9 @@ public class AdminVentaService
             await tx.CommitAsync();
         }
         catch (DbUpdateException ex)
-        {
+        { Console.Error.WriteLine(ex);
             await tx.RollbackAsync();
-            return ServiceResult<PedidoDetalleDto>.Conflict("No se pudo actualizar la venta.", ex.InnerException?.Message);
+            return ServiceResult<PedidoDetalleDto>.Conflict("No se pudo actualizar la venta.");
         }
 
         return await DetalleAsync(id);
@@ -130,7 +130,7 @@ public class AdminVentaService
         _context.Venta.Remove(venta);
         try { await _context.SaveChangesAsync(); }
         catch (DbUpdateException ex)
-        { return ServiceResult<bool>.Conflict("No se pudo eliminar la venta.", ex.InnerException?.Message); }
+        { Console.Error.WriteLine(ex); return ServiceResult<bool>.Conflict("No se pudo eliminar la venta."); }
 
         return ServiceResult<bool>.Ok(true);
     }

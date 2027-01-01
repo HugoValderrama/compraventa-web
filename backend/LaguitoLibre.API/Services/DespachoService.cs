@@ -45,7 +45,7 @@ public class DespachoService
         if (destino == 3) { d.Fechasalida ??= ahora; d.Fechallegada = ahora; }
 
         try { await _ctx.SaveChangesAsync(); }
-        catch (DbUpdateException ex) { return new(false, 409, ex.InnerException?.Message ?? ex.Message); }
+        catch (DbUpdateException ex) { Console.Error.WriteLine(ex); return new(false, 409, "No se pudo actualizar el despacho."); }
         return new(true, 200);
     }
 
@@ -73,7 +73,7 @@ public class DespachoService
         if (dto.CostoEnvio != null) d.Costoenvioproyectado = dto.CostoEnvio;
 
         try { await _ctx.SaveChangesAsync(); }
-        catch (DbUpdateException ex) { return new(false, 409, ex.InnerException?.Message ?? ex.Message); }
+        catch (DbUpdateException ex) { Console.Error.WriteLine(ex); return new(false, 409, "No se pudo actualizar el despacho."); }
         return new(true, 200);
     }
 }
