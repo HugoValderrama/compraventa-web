@@ -25,7 +25,7 @@ export function Pestanas({ rol, visibles, ocultas, botones = [] }: Props) {
   const pantalla = segmentos[1];
   const publica = rol === 'cliente' && (!pantalla || pantalla === 'catalogo');
   const compartida = rol === 'cliente' && modo === 'emprendedor' &&
-    ['deseos', 'notificaciones', 'compras', 'direcciones', 'direccion-form'].includes(pantalla);
+    ['deseos', 'notificaciones', 'compras', 'direcciones', 'direccion-form', 'cambiar-contrasena'].includes(pantalla);
 
   if (aqui && !usuario && !(invitado && publica)) return <Redirect href="/login" />;
   if (aqui && usuario && modo !== rol && !compartida) return <Redirect href={inicio[modo]} />;

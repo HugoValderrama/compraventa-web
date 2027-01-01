@@ -13,6 +13,7 @@ export default function Layout() {
             ]}
             ocultas={[
                 ['direcciones', 'Mis direcciones'],
+                ['cambiar-contrasena', 'Cambiar contraseña'],
                 ['direccion-form', 'Nueva dirección'],
                 ['checkout', 'Finalizar compra'],
                 ['compras/index', 'Mis compras'],

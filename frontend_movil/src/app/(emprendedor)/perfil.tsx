@@ -31,6 +31,7 @@ const OPCIONES_ACTIVIDAD_EMPRENDEDOR: OpcionMenu[] = [
 
 const OPCIONES_CUENTA: OpcionMenu[] = [
     { titulo: 'Mis direcciones', ruta: '/(cliente)/direcciones' as Href },
+    { titulo: 'Cambiar contraseña', ruta: '/cambiar-contrasena' as Href },
 ];
 
 function FilaOpcion({ titulo, ruta }: OpcionMenu) {
