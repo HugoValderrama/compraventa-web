@@ -127,22 +127,51 @@ function aPedido(d: any, cliente = ''): Pedido {
   };
 }
 
-// El listado no trae los productos, así que se pide el detalle de cada venta (las 20 más recientes).
+// El backend entrega las ventas por páginas: se recorren todas.
+async function todasLasVentas(ruta: string): Promise<any[]> {
+  const todas: any[] = [];
+  for (let pagina = 1; ; pagina++) {
+    const r = await pedir(`${ruta}?pagina=${pagina}&tamano=100`);
+    todas.push(...r.items);
+    if (!r.items.length || !(todas.length < r.total)) return todas;
+  }
+}
+
+// Recorre todas las páginas del listado.
+async function todasLasVentas(ruta: string) {
+  const todas: any[] = [];
+  for (let pagina = 1; ; pagina++) {
+    const { items, total } = await pedir(`${ruta}?pagina=${pagina}&tamano=100`);
+    todas.push(...items);
+    if (!items.length || todas.length >= total) return todas;
+  }
+}
+
+// Pide de a 10 para no lanzar cientos de solicitudes a la vez.
+async function enGrupos<T, R>(lista: T[], fn: (x: T) => Promise<R>) {
+  const resultado: R[] = [];
+  for (let i = 0; i < lista.length; i += 10) {
+    resultado.push(...(await Promise.all(lista.slice(i, i + 10).map(fn))));
+  }
+  return resultado;
+}
+
+// El listado no trae los productos, así que se pide el detalle de cada venta.
 async function comprasApi(estado?: EstadoPedido) {
-  const { items } = await pedir('/api/compras?tamano=20');
-  const lista = await Promise.all(items.map(async (v: any) => aPedido(await pedir(`/api/compras/${v.idventa}`))));
+  const ventas = await todasLasVentas('/api/compras');
+  const lista = await enGrupos(ventas, async (v) => aPedido(await pedir(`/api/compras/${v.idventa}`)));
   return lista.filter((p) => !estado || p.estado === estado);
 }
 
 async function recibidosApi(estado?: EstadoPedido) {
-  const { items } = await pedir('/api/pedidos?tamano=20');
-  const lista = await Promise.all(items.map(async (v: any) => aPedido(await pedir(`/api/pedidos/${v.idventa}`), v.clienteNombre)));
+  const ventas = await todasLasVentas('/api/pedidos');
+  const lista = await enGrupos(ventas, async (v) => aPedido(await pedir(`/api/pedidos/${v.idventa}`), v.clienteNombre));
   return lista.filter((p) => !estado || p.estado === estado);
 }
 
 async function recibidoApi(id: number) {
-  const [detalle, listado] = await Promise.all([pedir(`/api/pedidos/${id}`), pedir('/api/pedidos?tamano=100')]);
-  return aPedido(detalle, listado.items.find((v: any) => v.idventa === id)?.clienteNombre ?? 'Cliente');
+  const [detalle, ventas] = await Promise.all([pedir(`/api/pedidos/${id}`), todasLasVentas('/api/pedidos')]);
+  return aPedido(detalle, ventas.find((v) => v.idventa === id)?.clienteNombre ?? 'Cliente');
 }
 
 async function cambiarApi(id: number, estado: EstadoPedido, despacho?: Despacho) {
