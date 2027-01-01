@@ -222,7 +222,7 @@ bool esCliente = await _context.Cliente
         return Forbidden403("El usuario no tiene un rol asignado en el sistema.");
     }
 
-    string token = GenerarToken(usuario.Run, roles);
+    string token = GenerarToken(usuario.Run, usuario.Clave, roles);
 
     return Success(
         new
@@ -237,7 +237,7 @@ bool esCliente = await _context.Cliente
         "Inicio de sesión exitoso."
     );
 }
-private string GenerarToken(string run, List<string> roles)
+private string GenerarToken(string run, string claveHash, List<string> roles)
 {
     var jwtKey = _configuration["Jwt:Key"]
         ?? throw new InvalidOperationException(
@@ -255,7 +255,7 @@ private string GenerarToken(string run, List<string> roles)
 
     var claims = new List<Claim>
     {
-        new(ClaimTypes.NameIdentifier, run),
+        new(ClaimTypes.NameIdentifier, run), new(LaguitoLibre.API.Services.HuellaClave.Claim, LaguitoLibre.API.Services.HuellaClave.De(claveHash)),
         new(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString())
     };
     claims.AddRange(roles.Select(r => new Claim(ClaimTypes.Role, r)));

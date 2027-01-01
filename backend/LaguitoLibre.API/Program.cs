@@ -57,7 +57,7 @@ builder.Services
             ClockSkew = TimeSpan.FromMinutes(1),
             RoleClaimType = ClaimTypes.Role,
             NameClaimType = ClaimTypes.NameIdentifier
-        };
+        }; options.Events = new JwtBearerEvents { OnTokenValidated = LaguitoLibre.API.Services.HuellaClave.ValidarAsync };
     });
 
 builder.Services.AddAuthorization();
