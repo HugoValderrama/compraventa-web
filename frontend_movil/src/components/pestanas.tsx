@@ -5,6 +5,7 @@ import { Pressable, View } from 'react-native';
 import { colores } from '@/constants/tema';
 import { inicio, useApp } from '@/context/app';
 import type { Rol } from '@/types';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 type Icono = ComponentProps<typeof Ionicons>['name'];
 type Props = {
@@ -17,6 +18,7 @@ type Props = {
 export function Pestanas({ rol, visibles, ocultas, botones = [] }: Props) {
   const { listo, usuario, modo, invitado } = useApp();
   const segmentos = useSegments() as string[];
+  const { bottom } = useSafeAreaInsets();
   if (!listo) return null;
 
   const aqui = segmentos[0] === `(${rol})`;
@@ -37,7 +39,8 @@ export function Pestanas({ rol, visibles, ocultas, botones = [] }: Props) {
         headerShadowVisible: false,
         tabBarActiveTintColor: colores.primario,
         tabBarInactiveTintColor: colores.textoSecundario,
-        tabBarStyle: { backgroundColor: colores.blanco },
+        tabBarStyle: { backgroundColor: colores.blanco, height: 64 + bottom, paddingTop: 6, paddingBottom: 8 + bottom },
+        tabBarLabelStyle: { fontSize: 11, lineHeight: 14 },
         headerRight: () => (
           <View style={{ flexDirection: 'row', paddingRight: 8 }}>
             {botones.map(([etiqueta, icono, ruta]) => (
