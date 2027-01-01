@@ -1,7 +1,8 @@
-import { useFocusEffect } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Text } from 'react-native';
 import { Btn, C, Campo, Pantalla, Tarj } from '@/components/lg';
+import { useApp } from '@/context/app';
 import { api, USAR_API } from '@/services/api';
 
 const VACIO = { actual: '', nueva: '', confirmacion: '' };
@@ -16,18 +17,17 @@ function revisar(f: typeof VACIO) {
 }
 
 export default function CambiarContrasena() {
+  const { cerrarSesion } = useApp();
   const [f, setF] = useState(VACIO);
   const [error, setError] = useState('');
-  const [listo, setListo] = useState(false);
   const [enviando, setEnviando] = useState(false);
 
   // No dejar contraseñas escritas al salir de la pantalla.
-  useFocusEffect(useCallback(() => () => { setF(VACIO); setError(''); setListo(false); }, []));
+  useFocusEffect(useCallback(() => () => { setF(VACIO); setError(''); }, []));
 
   const cambiar = (campo: keyof typeof VACIO) => (v: string) => {
     setF((x) => ({ ...x, [campo]: v }));
     setError('');
-    setListo(false);
   };
 
   const guardar = async () => {
@@ -38,7 +38,8 @@ export default function CambiarContrasena() {
     try {
       await api('/api/perfil/password', { metodo: 'PUT', cuerpo: f });
       setF(VACIO);
-      setListo(true);
+      cerrarSesion();
+      router.replace({ pathname: '/login', params: { motivo: 'clave' } });
     } catch (e: any) {
       setError(e?.message ?? 'No se pudo cambiar la contraseña.');
     } finally {
@@ -55,7 +56,6 @@ export default function CambiarContrasena() {
         <Campo label="Nueva contraseña" value={f.nueva} onChangeText={cambiar('nueva')} {...clave} />
         <Campo label="Confirmar nueva contraseña" value={f.confirmacion} onChangeText={cambiar('confirmacion')} {...clave} />
         {error ? <Text style={{ color: C.rojo }}>{error}</Text> : null}
-        {listo ? <Text style={{ color: C.verde }}>Contraseña actualizada.</Text> : null}
         <Btn t={enviando ? 'Guardando…' : 'Cambiar contraseña'} on={guardar} />
       </Tarj>
     </Pantalla>
