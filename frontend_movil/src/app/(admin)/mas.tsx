@@ -7,7 +7,7 @@ export default function Mas() {
   const { cerrarSesion } = useApp();
   return (
     <>
-      <PantallaProvisional titulo="Más" enlaces={[['Categorías', '/(admin)/categorias'], ['Devoluciones', '/(admin)/devoluciones'], ['Moderación', '/(admin)/moderacion'], ['Reportes', '/(admin)/reportes']]} />
+      <PantallaProvisional titulo="Más" enlaces={[['Moderación', '/(admin)/moderacion'], ['Reportes', '/(admin)/reportes']]} />
       <Boton texto="Cerrar sesión" onPress={() => { cerrarSesion(); router.replace('/login'); }} />
     </>
   );

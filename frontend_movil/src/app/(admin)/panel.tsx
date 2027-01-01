@@ -18,8 +18,8 @@ const num = (n: number) => String(Math.round(n * 10) / 10).replace(/\B(?=(\d{3})
 const pesos = (n: number) => `$${num(Math.round(n))}`;
 
 const MENU = [
-  ['Gestión de usuarios', 'usuarios'], ['Categorías', 'categorias'], ['Productos y servicios', 'publicaciones'],
-  ['Ventas y pedidos', 'ventas'], ['Devoluciones', 'devoluciones'], ['Reportes', 'reportes'], ['Moderación', 'moderacion'],
+  ['Gestión de usuarios', 'usuarios'], 
+  ['Reportes', 'reportes'], ['Moderación', 'moderacion'],
 ];
 
 function Barras({ titulo, datos, formato = num }: { titulo: string; datos: [string, number][]; formato?: (n: number) => string }) {

@@ -7,11 +7,11 @@ export default function Layout() {
       visibles={[
         ['panel', 'Panel', 'speedometer-outline'],
         ['usuarios', 'Usuarios', 'people-outline'],
-        ['publicaciones', 'Publicaciones', 'pricetags-outline'],
-        ['ventas', 'Ventas', 'cash-outline'],
         ['mas', 'Más', 'menu-outline'],
       ]}
       ocultas={[
+        ['publicaciones', 'Publicaciones'],
+        ['ventas', 'Ventas'],
         ['categorias', 'Categorías'],
         ['devoluciones', 'Devoluciones'],
         ['moderacion', 'Moderación'],

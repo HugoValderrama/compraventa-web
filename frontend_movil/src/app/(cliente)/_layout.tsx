@@ -28,7 +28,6 @@ export default function Layout() {
             ]}
             botones={[
                 ['Lista de deseos', 'heart-outline', '/deseos'],
-                ['Notificaciones', 'notifications-outline', '/notificaciones'],
             ]}
         />
     );
