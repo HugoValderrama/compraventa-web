@@ -29,7 +29,7 @@ export const quitarDelCarrito = (id: number) => pedir(`/api/carrito/${id}`, { me
 export const costoEnvio = () => pedir<{ total: number }>('/api/checkout/costo-envio').then((r) => r.total);
 
 export type Pago = {
-  tipo: 'Crédito' | 'Débito' | 'Transferencia';
+  tipo: 'Efectivo' | 'Crédito' | 'Débito' | 'Transferencia';
   nombre: string;
   ultimosDigitos?: string;
   bin?: string;

@@ -45,21 +45,19 @@ export default function Checkout() {
   const [nueva, setNueva] = useState<Record<string, string> | null>(null);
   const [verRegiones, setVerRegiones] = useState(false);
   const [predeterminada, setPredeterminada] = useState(false);
-  const [metodo, setMetodo] = useState<'tarjeta' | 'transferencia'>('tarjeta');
-  const [tarjeta, setTarjeta] = useState({ numero: '', expira: '', cvv: '' });
   const [error, setError] = useState('');
   const [envio, setEnvio] = useState(USAR_API ? 0 : DESPACHO);
-  const [tipoTarjeta, setTipoTarjeta] = useState<'Crédito' | 'Débito'>('Débito');
-  const [codigo, setCodigo] = useState('');
+  const [envioListo, setEnvioListo] = useState(!USAR_API);
   const [enviando, setEnviando] = useState(false);
-  const [orden, setOrden] = useState<{ id: number; total: number } | null>(null);
+  const [orden, setOrden] = useState<{ ids: number[]; total: number } | null>(null);
 
   useFocusEffect(useCallback(() => {
     if (!USAR_API) return;
     const fallo = (e: any) => setError(e.message);
     setError('');
     recargarCarrito().catch(fallo);
-    costoEnvio().then(setEnvio).catch(fallo);
+    setEnvioListo(false);
+    costoEnvio().then((v) => { setEnvio(v); setEnvioListo(true); }).catch(fallo);
     obtenerDirecciones().then((lista) => {
       setDirecciones(lista.map((d) => ({ id: d.id, nombre: d.alias || d.comuna, calle: `${d.calle} ${d.numero}, ${d.comuna}` })));
       setElegida((actual) => (lista.some((d) => d.id === actual) ? actual : lista[0]?.id ?? 0));
@@ -82,7 +80,9 @@ export default function Checkout() {
   }, []);
 
   const productos = items.reduce((s, i) => s + i.precio * i.cantidad, 0);
-  const total = productos + envio;
+  // La API suma 19 % de IVA a los productos. El descuento, si hay, solo baja el total.
+  const iva = USAR_API ? Math.round(productos * 0.19) : 0;
+  const total = productos + iva + envio;
   const calle = direcciones.find((d) => d.id === elegida)?.calle ?? '';
 
   const guardarDireccion = () => {
@@ -102,32 +102,23 @@ export default function Checkout() {
   };
 
   const pagar = async () => {
-    const valida = tarjeta.numero.replace(/\s/g, '').length >= 13 && /^(0[1-9]|1[0-2])\/\d{2}$/.test(tarjeta.expira) && /^\d{3,4}$/.test(tarjeta.cvv);
-    if (metodo === 'tarjeta' && !valida) return setError('Revisa los datos de la tarjeta (expiración MM/AA)');
-    if (metodo === 'transferencia' && USAR_API && !/^[A-Za-z0-9-]{6,30}$/.test(codigo.trim()))
-      return setError('Ingresa el código de la transferencia (6 a 30 letras o números)');
     setError('');
     setEnviando(true);
     try {
       if (USAR_API) {
-        const digitos = tarjeta.numero.replace(/\D/g, '');
-        // Solo viajan los 6 primeros y 4 últimos dígitos; nunca el número completo ni el CVV.
-        const r = await comprar(metodo === 'tarjeta'
-          ? { tipo: tipoTarjeta, nombre: digitos.startsWith('4') ? 'Visa' : digitos.startsWith('5') ? 'Mastercard' : 'Tarjeta', bin: digitos.slice(0, 6), ultimosDigitos: digitos.slice(-4) }
-          : { tipo: 'Transferencia', nombre: 'Transferencia bancaria', codigoTransferencia: codigo.trim() }, elegida);
-        setOrden({ id: r.ventas[0].idVenta, total: r.ventas.reduce((s, v) => s + v.totalAPagar, 0) });
+        const r = await comprar({ tipo: 'Efectivo', nombre: 'Efectivo' }, elegida);
+        setOrden({ ids: r.ventas.map((v) => v.idVenta), total: r.ventas.reduce((s, v) => s + v.totalAPagar, 0) });
         setPaso(2);
         recargarCarrito().catch(() => {});
         return;
       }
-      // Los datos de la tarjeta no se guardan ni se envían.
       const pedido = await createOrder({
         fecha: hoyISO(), cliente: usuario?.nombre ?? '', estado: 'Recibido', envio: DESPACHO,
         tienda: [...new Set(items.map((i) => i.tienda))].join(', '),
         items: items.map((i) => ({ productoId: i.id, nombre: i.nombre, cantidad: i.cantidad, precio: i.precio })),
         despacho: { tipo: 'despacho', direccion: calle, fechaEstimada: sumarDias(3) },
       });
-      setOrden({ id: pedido.id, total });
+      setOrden({ ids: [pedido.id], total });
       setItems([]);
       setPaso(2);
     } catch (e: any) {
@@ -140,7 +131,6 @@ export default function Checkout() {
   const salir = (ruta: '/' | `/compras/${number}`) => {
     setOrden(null);
     setPaso(0);
-    setTarjeta({ numero: '', expira: '', cvv: '' });
     router.replace(ruta);
   };
 
@@ -160,6 +150,7 @@ export default function Checkout() {
         </View>
       ))}
       <Fila a="Productos" b={pesos(productos)} />
+      {USAR_API && <Fila a="IVA (19%)" b={pesos(iva)} />}
       <Fila a="Despacho" b={pesos(envio)} />
       <Fila a="Total" b={pesos(total)} fuerte />
     </Tarjeta>
@@ -243,32 +234,12 @@ export default function Checkout() {
               </Tarjeta>
               <Tarjeta>
                 <Text style={e.titulo}>Método de pago</Text>
-                <Opcion activa={metodo === 'tarjeta'} titulo="Tarjeta de crédito o débito" onPress={() => setMetodo('tarjeta')} />
-                {metodo === 'tarjeta' && (
-                  <>
-                    {(['Débito', 'Crédito'] as const).map((t) => (
-                      <Opcion key={t} activa={tipoTarjeta === t} titulo={t} onPress={() => setTipoTarjeta(t)} />
-                    ))}
-                    <Campo etiqueta="Número de tarjeta" placeholder="•••• •••• •••• XXXX" keyboardType="number-pad" maxLength={23}
-                      value={tarjeta.numero} onChangeText={(numero) => setTarjeta({ ...tarjeta, numero })} />
-                    <Campo etiqueta="Expiración" placeholder="MM/AA" maxLength={5}
-                      value={tarjeta.expira} keyboardType="number-pad"
-                      onChangeText={(v) => {
-                        const n = v.replace(/\D/g, '').slice(0, 4);
-                        setTarjeta({ ...tarjeta, expira: n.length > 2 ? `${n.slice(0, 2)}/${n.slice(2)}` : n });
-                      }} />
-                    <Campo etiqueta="CVV" placeholder="•••" keyboardType="number-pad" maxLength={4} secureTextEntry
-                      value={tarjeta.cvv} onChangeText={(cvv) => setTarjeta({ ...tarjeta, cvv })} />
-                  </>
-                )}
-                <Opcion activa={metodo === 'transferencia'} titulo="Transferencia bancaria (Khipu / Webpay)" onPress={() => setMetodo('transferencia')} />
-                {metodo === 'transferencia' && (
-                  <Campo etiqueta="Código de la transferencia" value={codigo} onChangeText={setCodigo} maxLength={30} />
-                )}
+                <Text style={e.negrita}>Efectivo</Text>
+                <Text style={e.gris}>Por ahora es el único medio de pago.</Text>
               </Tarjeta>
               {resumen}
               {aviso}
-              <Boton texto={`Pagar ahora (${pesos(total)})`} deshabilitado={enviando} onPress={pagar} />
+              <Boton texto={`Confirmar pedido (${pesos(total)})`} deshabilitado={enviando || !envioListo} onPress={pagar} />
               <Boton texto="Volver a dirección" secundario onPress={() => setPaso(0)} />
             </>
           )}
@@ -276,12 +247,11 @@ export default function Checkout() {
             <Tarjeta>
               <Text style={e.check}>✓</Text>
               <Text style={[e.titulo, e.centro]}>¡Pedido realizado con éxito!</Text>
-              <Text style={[e.gris, e.centro]}>Tu pedido ha sido confirmado. Te enviamos un correo con los detalles de tu compra.</Text>
-              <Text style={[e.negritaAzul, e.centro]}>Número de orden: #{orden.id}</Text>
+              <Text style={[e.gris, e.centro]}>Tu pedido ha sido confirmado. Pagas en efectivo.</Text>
+              <Text style={[e.negritaAzul, e.centro]}>Número de orden: {orden.ids.map((id) => `#${id}`).join(', ')}</Text>
               <Fila a="Fecha" b={formatearFecha(hoyISO())} />
-              <Fila a="Entrega estimada" b={formatearFecha(sumarDias(3))} />
-              <Fila a="Total pagado" b={pesos(orden.total)} />
-              <Boton texto="Ver estado del pedido" onPress={() => salir(`/compras/${orden.id}`)} />
+              <Fila a="Total a pagar" b={pesos(orden.total)} />
+              <Boton texto="Ver estado del pedido" onPress={() => salir(`/compras/${orden.ids[0]}`)} />
               <Boton texto="Volver a la tienda" secundario onPress={() => salir('/')} />
             </Tarjeta>
           )}
