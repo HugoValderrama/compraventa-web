@@ -26,6 +26,7 @@ export class ApiError extends Error {
 // El contexto registra aquí qué hacer ante un 401 (cerrar sesión).
 let alExpirar: (() => void) | null = null;
 export const registrarAlExpirar = (fn: () => void) => { alExpirar = fn; };
+export const expirarSesion = async () => { await borrarToken(); alExpirar?.(); };
 
 // El backend responde errores en varios formatos: { error }, { message }, ProblemDetails
 // ({ title, detail, errors }) o cuerpo vacío (401/403).
@@ -81,8 +82,7 @@ export async function api<T = unknown>(ruta: string, { metodo = 'GET', cuerpo, a
 
   if (!res.ok) {
     if (res.status === 401 && auth) {
-      await borrarToken();
-      alExpirar?.();
+      await expirarSesion();
     }
     throw new ApiError(res.status, mensajeDeError(res.status, datos));
   }
