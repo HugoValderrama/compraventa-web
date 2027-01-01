@@ -80,9 +80,8 @@ export default function Checkout() {
   }, []);
 
   const productos = items.reduce((s, i) => s + i.precio * i.cantidad, 0);
-  // La API suma 19 % de IVA a los productos. El descuento, si hay, solo baja el total.
-  const iva = USAR_API ? Math.round(productos * 0.19) : 0;
-  const total = productos + iva + envio;
+  // Los precios ya incluyen IVA.
+  const total = productos + envio;
   const calle = direcciones.find((d) => d.id === elegida)?.calle ?? '';
 
   const guardarDireccion = () => {
@@ -150,7 +149,6 @@ export default function Checkout() {
         </View>
       ))}
       <Fila a="Productos" b={pesos(productos)} />
-      {USAR_API && <Fila a="IVA (19%)" b={pesos(iva)} />}
       <Fila a="Despacho" b={pesos(envio)} />
       <Fila a="Total" b={pesos(total)} fuerte />
     </Tarjeta>

@@ -104,7 +104,9 @@ public class CheckoutService
 
             foreach (var grupo in lineas.GroupBy(l => l.Prod.EmprendedorId))
             {
-                var neto = grupo.Sum(l => l.PrecioUnit * l.Item.Cantidad);
+                // Los precios ya incluyen IVA: el neto se saca desde el precio final.
+                var bruto = grupo.Sum(l => l.PrecioUnit * l.Item.Cantidad);
+                var neto = (int)Math.Round(bruto / 1.19m, MidpointRounding.AwayFromZero);
                 var iva = (int)Math.Round(neto * 0.19m, MidpointRounding.AwayFromZero); // igual que el CHECK
                 var descuento = (int)Math.Round((neto + iva) * pct, MidpointRounding.AwayFromZero);
                 var total = neto + iva - descuento;
@@ -177,16 +179,19 @@ public class CheckoutService
                 }
                 await _context.SaveChangesAsync();
 
+                // Un trigger puede rebajar la venta: se responde con lo que quedó en la base.
+                await _context.Entry(venta).ReloadAsync();
+
                 ventasCreadas.Add(new VentaCreadaDto
                 {
                     IdVenta = venta.Idventa,
                     EmprendedorId = grupo.Key,
-                    TotalSinIva = neto,
-                    Iva = iva,
+                    TotalSinIva = venta.Totalsiniva,
+                    Iva = venta.Iva,
                     Descuento = descuento,
-                    TotalConIva = total,
+                    TotalConIva = venta.Totalconiva,
                     CostoEnvio = costoEnvio,
-                    TotalAPagar = total + costoEnvio,
+                    TotalAPagar = venta.Totalconiva + costoEnvio,
                     EstadoPago = venta.Estadopago,
                     EstadoPedido = EstadoPedido.Mostrar(despacho?.Estadoenvio)
                 });
@@ -275,7 +280,9 @@ public class CheckoutService
             && hoy.DayNumber - cliente.Fechadescuento.Value.DayNumber <= 45)
             pct = cliente.Descuento!.Value;
 
-        var neto = pedidos.Sum(p => servicios[p.ServicioId].Precio * p.Cantidad);
+        // Los precios ya incluyen IVA: el neto se saca desde el precio final.
+        var bruto = pedidos.Sum(p => servicios[p.ServicioId].Precio * p.Cantidad);
+        var neto = (int)Math.Round(bruto / 1.19m, MidpointRounding.AwayFromZero);
         var iva = (int)Math.Round(neto * 0.19m, MidpointRounding.AwayFromZero); // igual que el CHECK
         var descuento = (int)Math.Round((neto + iva) * pct, MidpointRounding.AwayFromZero);
         var total = neto + iva - descuento;
