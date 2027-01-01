@@ -31,9 +31,6 @@ const OPCIONES_ACTIVIDAD_EMPRENDEDOR: OpcionMenu[] = [
 
 const OPCIONES_CUENTA: OpcionMenu[] = [
     { titulo: 'Mis direcciones', ruta: '/(cliente)/direcciones' as Href },
-    { titulo: 'Teléfonos', ruta: '/telefonos' as Href },
-    { titulo: 'Correos', ruta: '/correos' as Href },
-    { titulo: 'Cambiar contraseña', ruta: '/cambiar-contrasena' as Href },
 ];
 
 function FilaOpcion({ titulo, ruta }: OpcionMenu) {
@@ -142,15 +139,6 @@ export default function PerfilEmprendedor() {
                         Dirección actual: {direccionMostrada}
                     </Text>
 
-                    <Pressable
-                        accessibilityRole="button"
-                        onPress={() => router.push('/tienda-fisica' as Href)}
-                        style={({ pressed }) => [estilos.botonTienda, pressed && { opacity: 0.7 }]}
-                    >
-                        <Text style={estilos.textoTienda}>
-                            Tienda física: {tiendaFisica ?? 'sin completar'}
-                        </Text>
-                    </Pressable>
                 </View>
 
                 <View style={{ marginTop: espacio.s }}>
