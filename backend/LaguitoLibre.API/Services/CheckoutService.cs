@@ -155,7 +155,6 @@ public class CheckoutService
                 }
                 await _context.SaveChangesAsync(); // genera Idventa e Idseguimiento
 
-                var stockAntes = grupo.Select(l => (Linea: l, Antes: l.Stock!.Stock)).ToList();
                 foreach (var l in grupo)
                 {
                     _context.Compra.Add(new Compra
@@ -169,15 +168,7 @@ public class CheckoutService
                     _context.Requiere.Add(new Requiere { VentaId = venta.Idventa, DespachoId = despacho.Idseguimiento });
                 await _context.SaveChangesAsync();
 
-                // El stock puede descontarlo un trigger de la BD (trigger 9). Para no descontar dos
-                // veces, se recarga la fila: si el valor no cambio, el trigger no actuo y se descuenta aqui.
-                foreach (var (linea, antes) in stockAntes)
-                {
-                    await _context.Entry(linea.Stock!).ReloadAsync();
-                    if (linea.Stock!.Stock == antes)
-                        linea.Stock.Stock = antes - linea.Item.Cantidad;
-                }
-                await _context.SaveChangesAsync();
+                // El stock lo descuenta el trigger trg_descontar_stock de la base.
 
                 // Un trigger puede rebajar la venta: se responde con lo que quedó en la base.
                 await _context.Entry(venta).ReloadAsync();
