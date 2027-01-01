@@ -1,6 +1,7 @@
 import { router, Stack } from 'expo-router';
 import { useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, TextInput } from 'react-native';
+import { aviso } from '@/components/lg';
 import { Boton, Tarjeta } from '@/components/base';
 import { estilos as e } from '@/components/publicaciones-ui';
 import { colores, espacio, radio } from '@/constants/tema';
@@ -63,7 +64,7 @@ export default function Inicio() {
         boton={verTiendas ? 'Ocultar tiendas' : 'Mostrar tiendas'} onPress={() => setVerTiendas(!verTiendas)} />
       {verTiendas && <Tiendas />}
       <Seccion titulo="¿Necesitas ayuda?" texto="Resuelve tus dudas sobre consultas o ventas."
-        boton="Ir a ayuda" onPress={() => Alert.alert('Ayuda', 'Esta sección estará disponible pronto.')} />
+        boton="Ir a ayuda" onPress={() => aviso('Esta sección estará disponible pronto.')} />
     </ScrollView>
   );
 }

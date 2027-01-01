@@ -1,8 +1,9 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { Alert, FlatList, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { FlatList, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { colores, espacio, radio } from '@/constants/tema';
+import { aviso } from '@/components/lg';
 import { useApp } from '@/context/app';
 import { USAR_API } from '@/services/api';
 import { cambiarCantidad, quitarDelCarrito } from '@/services/carrito';
@@ -21,7 +22,7 @@ export default function Carrito() {
   const [porEliminar, setPorEliminar] = useState<number | null>(null);
   const total = items.reduce((suma, i) => suma + i.precio * i.cantidad, 0);
 
-  const fallo = (e: any) => Alert.alert('Carrito', e.message);
+  const fallo = (e: any) => aviso(e);
   useFocusEffect(useCallback(() => { recargarCarrito().catch(fallo); }, [recargarCarrito]));
 
   const cambiar = (id: number, paso: number) => {

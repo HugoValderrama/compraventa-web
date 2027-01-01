@@ -1,6 +1,6 @@
 import { useNavigation } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Alert, Text } from 'react-native';
+import { Alert, Platform, Text } from 'react-native';
 import { Btn, C, Campo, Pantalla, Selector, Tarj, aviso, s, useDatos } from '@/components/lg';
 import { CampoFecha, hoyIso } from '@/components/calendario';
 import { USAR_API, api } from '@/services/api';
@@ -44,10 +44,18 @@ export default function Ofertas() {
     if (normal && precio >= normal) return aviso('El precio de oferta debe ser menor al precio normal.');
     enviar(f.id ? `/api/ofertas/${f.id}` : '/api/ofertas', f.id ? 'PUT' : 'POST', { tipo: editada?.tipo ?? 'producto', bienId, precioOferta: precio, fechaInicio: f.inicio, fechaFin: f.fin });
   };
-  const finalizar = (o: Oferta) => Alert.alert('Finalizar oferta', `Se restablecerá el precio normal de ${o.bienNombre}.`, [
-    { text: 'Cancelar', style: 'cancel' },
-    { text: 'Finalizar', style: 'destructive', onPress: () => enviar(`/api/ofertas/${o.id}`, 'DELETE') },
-  ]);
+  const finalizar = (o: Oferta) => {
+    const texto = `Se restablecerá el precio normal de ${o.bienNombre}.`;
+    const confirmar = () => enviar(`/api/ofertas/${o.id}`, 'DELETE');
+    if (Platform.OS === 'web') {
+      if (window.confirm(texto)) confirmar();
+      return;
+    }
+    Alert.alert('Finalizar oferta', texto, [
+      { text: 'Cancelar', style: 'cancel' },
+      { text: 'Finalizar', style: 'destructive', onPress: confirmar },
+    ]);
+  };
 
   return (
     <Pantalla>
