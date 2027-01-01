@@ -137,16 +137,6 @@ async function todasLasVentas(ruta: string): Promise<any[]> {
   }
 }
 
-// Recorre todas las páginas del listado.
-async function todasLasVentas(ruta: string) {
-  const todas: any[] = [];
-  for (let pagina = 1; ; pagina++) {
-    const { items, total } = await pedir(`${ruta}?pagina=${pagina}&tamano=100`);
-    todas.push(...items);
-    if (!items.length || todas.length >= total) return todas;
-  }
-}
-
 // Pide de a 10 para no lanzar cientos de solicitudes a la vez.
 async function enGrupos<T, R>(lista: T[], fn: (x: T) => Promise<R>) {
   const resultado: R[] = [];
