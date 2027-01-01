@@ -104,6 +104,23 @@ builder.Services.AddScoped<PedidoService>();
 builder.Services.AddScoped<ReporteService>();
 builder.Services.AddHostedService<CotizacionesVencimientoService>();
 
+// ---------- Límite de intentos de login ----------
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = 429;
+    options.OnRejected = async (ctx, token) =>
+        await ctx.HttpContext.Response.WriteAsJsonAsync(
+            new { message = "Demasiados intentos. Espera un minuto." }, token);
+    options.AddPolicy("login", http =>
+        System.Threading.RateLimiting.RateLimitPartition.GetFixedWindowLimiter(
+            http.Connection.RemoteIpAddress?.ToString() ?? "desconocida",
+            _ => new System.Threading.RateLimiting.FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 10,
+                Window = TimeSpan.FromMinutes(1)
+            }));
+});
+
 // Primero se crea app.
 var app = builder.Build();
 
@@ -132,6 +149,7 @@ app.UseStaticFiles(new StaticFileOptions
 });
 
 app.UseCors("Frontend");   // antes de autenticación y autorización
+app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
 
