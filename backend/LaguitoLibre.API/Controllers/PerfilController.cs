@@ -319,6 +319,7 @@ public async Task<IActionResult> ActualizarCorreos(
 
     return await ObtenerPerfil();
 }
+[Microsoft.AspNetCore.RateLimiting.EnableRateLimiting("login")]
 [HttpPut("password")]
 public async Task<IActionResult> CambiarClave(
     [FromBody] CambiarClaveRequest request)
