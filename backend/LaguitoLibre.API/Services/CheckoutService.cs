@@ -8,7 +8,14 @@ namespace LaguitoLibre.API.Services;
 public class CheckoutService
 {
     private readonly AppDbContext _context;
-    public CheckoutService(AppDbContext context) => _context = context;
+    // Sin pasarela de pago solo se acepta efectivo. "Pagos:Simulados" es solo para pruebas.
+    private readonly bool _pagosSimulados;
+
+    public CheckoutService(AppDbContext context, IConfiguration config)
+    {
+        _context = context;
+        _pagosSimulados = config.GetValue<bool>("Pagos:Simulados");
+    }
 
     private record Linea(Carrito Item, Producto Prod, Contiene? Stock, int PrecioUnit);
 
@@ -44,6 +51,9 @@ public class CheckoutService
     // ---------------------------------------------------------------
     public async Task<ServiceResult<CheckoutResponseDto>> ProcesarCompraAsync(string clienteId, CheckoutRequestDto req)
     {
+        if (!_pagosSimulados && req.Pago?.Tipo != "Efectivo")
+            return ServiceResult<CheckoutResponseDto>.BadRequest("Por ahora solo se acepta pago en efectivo.");
+
         var lineas = await CargarLineasAsync(clienteId);
         if (lineas.Count == 0)
             return ServiceResult<CheckoutResponseDto>.BadRequest("El carrito está vacío.");
@@ -202,6 +212,9 @@ public class CheckoutService
     public async Task<ServiceResult<CheckoutServicioResponseDto>> ProcesarServicioAsync(
         string clienteId, CheckoutServicioRequestDto req)
     {
+        if (!_pagosSimulados && req.Pago?.Tipo != "Efectivo")
+            return ServiceResult<CheckoutServicioResponseDto>.BadRequest("Por ahora solo se acepta pago en efectivo.");
+
         if (req.Pago == null)
             return ServiceResult<CheckoutServicioResponseDto>.BadRequest("El medio de pago es obligatorio.");
         if (req.Items == null || req.Items.Count == 0)
