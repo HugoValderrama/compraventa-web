@@ -57,6 +57,11 @@ export function AuthProvider({ children }) {
     borrarAlmacen(CLAVE_SESION)
   }, [])
 
+  useEffect(() => {
+    window.addEventListener('sesion-vencida', cerrarSesion)
+    return () => window.removeEventListener('sesion-vencida', cerrarSesion)
+  }, [cerrarSesion])
+
   const valor = useMemo(
     () => ({ usuario, modo, iniciarSesion, cambiarModo, cerrarSesion }),
     [usuario, modo, iniciarSesion, cambiarModo, cerrarSesion],
