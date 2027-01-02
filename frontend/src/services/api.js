@@ -1,4 +1,4 @@
-const API_URL = "http://localhost:7173/api";
+const API_URL = `${(import.meta.env?.VITE_API_URL || 'http://localhost:7173').replace(/\/+$/, '')}/api`;
 
 // Mis endpoints responden { error: "..." }; el login responde { message: "..." }.
 function mensajeDeError(body, status) {

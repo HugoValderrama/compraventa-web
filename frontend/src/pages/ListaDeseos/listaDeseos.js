@@ -1,4 +1,4 @@
-const API_BASE = 'http://localhost:7173/api'
+const API_BASE = `${(import.meta.env?.VITE_API_URL || 'http://localhost:7173').replace(/\/+$/, '')}/api`
 export const CLAVE_DESEOS = 'laguito-libre.lista-deseos.v1'
 export const CLAVE_LISTAS_CUSTOM = 'laguito-libre.listas-personalizadas.v1'
 export const EVENTO_DESEOS = 'laguito-libre:deseos-actualizados'
