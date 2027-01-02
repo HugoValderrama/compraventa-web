@@ -323,7 +323,35 @@ const irA = (destino) => {
     };
 
     if (modo === 'crear') {
-      setMensaje('Error: la creación de usuarios aún no está disponible.');
+      const n = nombreLimpio.split(' ');
+      const { fechanac = '', telefono = '', clave = '', confirmarClave = '' } = formulario;
+      if (n.length < 2 || !fechanac || telefono.length !== 8 || !clave) {
+        setMensaje('Error: ingresa nombre y apellido, fecha de nacimiento, 8 dígitos de teléfono y clave.');
+        return;
+      }
+      if (clave !== confirmarClave) {
+        setMensaje('Error: las contraseñas no coinciden.');
+        return;
+      }
+      const datos = {
+        run: formulario.run.replace(/\./g, ''),
+        nombre1: n[0],
+        nombre2: n.length > 3 ? n.slice(1, -2).join(' ') : null,
+        apellido1: n.length > 2 ? n[n.length - 2] : n[1],
+        apellido2: n.length > 2 ? n[n.length - 1] : null,
+        correo: correoLimpio,
+        telefono, fechanac, clave, confirmarClave,
+        rol: formulario.tipo,
+      };
+      try {
+        await apiFetch('/admin/usuarios', { method: 'POST', body: datos });
+        await cargar();
+        setMensaje('Usuario creado correctamente.');
+        setIntentoGuardar(false);
+        setDialogoAbierto(false);
+      } catch (e) {
+        setMensaje(`Error: ${e.message}`);
+      }
       return;
     }
     const o = usuarioSeleccionado.original;
@@ -1309,6 +1337,28 @@ return (
                 )}
               />
 
+              {modo === 'crear' && [
+                ['fechanac', 'Fecha de nacimiento', 'date'],
+                ['telefono', 'Teléfono (8 dígitos después del +56 9)', 'tel'],
+                ['clave', 'Contraseña', 'password'],
+                ['confirmarClave', 'Confirmar contraseña', 'password'],
+              ].map(([name, label, type]) => (
+                <TextField
+                  key={name}
+                  fullWidth
+                  required
+                  name={name}
+                  label={label}
+                  type={type}
+                  autoComplete="new-password"
+                  value={formulario[name] ?? ''}
+                  onChange={(e) => {
+                    if (name === 'telefono' && !/^\d{0,8}$/.test(e.target.value)) return;
+                    manejarCambio(e);
+                  }}
+                  InputLabelProps={type === 'date' ? { shrink: true } : undefined}
+                />
+              ))}
               <TextField
 
                 select
