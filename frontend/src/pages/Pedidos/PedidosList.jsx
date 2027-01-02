@@ -19,7 +19,8 @@ import {
 import SearchIcon from '@mui/icons-material/Search'
 import TopNavBar from '../../components/organisms/TopNavBar'
 import PedidoFila from '../../components/molecules/PedidoFila'
-import { ESTADOS_PEDIDO, listarPedidos } from '../../mocks/pedidos'
+import { ESTADOS_PEDIDO } from '../../mocks/pedidos'
+import { listarPedidos } from './pedidosApi'
 
 const POR_PAGINA = 3
 
