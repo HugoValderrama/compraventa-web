@@ -99,7 +99,7 @@ export default function PantallaMensajeria() {
                         <Pressable
                             key={conv.id}
                             accessibilityRole="button"
-                            onPress={() => router.push(`/chat/${conv.ventaId}` as Href)}
+                            disabled
                             style={({ pressed }) => [estilos.itemChat, pressed && { opacity: 0.65 }]}
                         >
                           <Text style={estilos.nombreContacto} numberOfLines={1}>

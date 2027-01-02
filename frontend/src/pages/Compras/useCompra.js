@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { obtenerCompra } from '../../mocks/compras'
+import { obtenerCompra } from './comprasApi'
 
 export default function useCompra(id) {
   const [estado, setEstado] = useState({ compra: null, cargando: true, error: '' })

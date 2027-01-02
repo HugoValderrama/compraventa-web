@@ -15,6 +15,7 @@ function resumenItems(items) {
 }
 
 function entrega(pedido) {
+  if (!pedido.direccionEntrega) return pedido.transporte ?? 'Transporte por asignar'
   if (pedido.tipoEntrega === 'Retiro en taller') return 'Retiro en taller'
 
   // TODO: conectar API (el backend debería entregar la comuna por separado)

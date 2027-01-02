@@ -7,6 +7,7 @@ import { ModalEditarPerfil } from '@/components/editar-perfil';
 import { colores, espacio } from '@/constants/tema';
 import { inicio, useApp } from '@/context/app';
 import { USAR_API } from '@/services/api';
+import { obtenerMiEmpresa } from '@/services/perfil';
 import {
     formatearFechaChile,
     obtenerAnio,
@@ -141,15 +142,6 @@ export default function PerfilEmprendedor() {
                         Dirección actual: {direccionMostrada}
                     </Text>
 
-                    <Pressable
-                        accessibilityRole="button"
-                        onPress={() => router.push('/tienda-fisica' as Href)}
-                        style={({ pressed }) => [estilos.botonTienda, pressed && { opacity: 0.7 }]}
-                    >
-                        <Text style={estilos.textoTienda}>
-                            Tienda física: {tiendaFisica ?? 'sin completar'}
-                        </Text>
-                    </Pressable>
                 </View>
 
                 <View style={{ marginTop: espacio.s }}>

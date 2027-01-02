@@ -1,3 +1,4 @@
+import { USAR_API } from '@/services/api';
 import { Ionicons } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
@@ -104,6 +105,7 @@ export default function DetallePedido() {
           ))}
           <View style={e.linea} />
           <FilaDato etiqueta="Subtotal" valor={pesos(r.subtotal)} />
+          {r.rebaja > 1 ? <FilaDato etiqueta="Descuento" valor={`-${pesos(r.rebaja)}`} /> : null}
           <FilaDato etiqueta="Envío" valor={pesos(r.envio)} />
           <FilaDato etiqueta="Total" valor={pesos(r.total)} destacado />
           <Text style={e.sub}>{estaPagado(pedido) ? `Pago confirmado · ${pedido.medioPago ?? 'Medio no informado'} · Comprobante #P${pedido.id}` : 'Pago pendiente'}</Text>
@@ -124,10 +126,10 @@ export default function DetallePedido() {
           <FilaDato etiqueta="Entrega estimada" valor={d.fechaEstimada ? fechaCorta(d.fechaEstimada) : '—'} />
           {editable ? <Boton texto="Editar datos de despacho" secundario onPress={() => setEditando(true)} /> : null}
 
-          {puedeCancelar(pedido) || pedido.cancelacionSolicitada ? <View style={e.linea} /> : null}
+          {(!USAR_API && puedeCancelar(pedido)) || pedido.cancelacionSolicitada ? <View style={e.linea} /> : null}
           {pedido.cancelacionSolicitada ? (
             <Text style={{ fontWeight: '700', color: colores.texto }}>Cancelación solicitada</Text>
-          ) : puedeCancelar(pedido) ? (
+          ) : !USAR_API && puedeCancelar(pedido) ? (
             <>
               <Text style={e.sub}>¿Hay un problema con la compra?</Text>
               <Pressable accessibilityRole="button" onPress={() => setCancelando(true)} style={e.enlace}>

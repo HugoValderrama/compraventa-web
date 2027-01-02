@@ -95,7 +95,6 @@ export default function PanelEmprendedor() {
       ruta: '/(emprendedor)/mensajeria' as Href,
     },
     { titulo: 'Mis calificaciones', ruta: '/(emprendedor)/calificaciones' as Href },
-    { titulo: 'Reportes de mi negocio', ruta: '/(emprendedor)/reportes' as Href },
   ];
 
   const calificacionTexto =

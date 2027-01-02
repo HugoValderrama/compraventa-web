@@ -1,4 +1,4 @@
-const API_URL = "http://localhost:7173/api";
+const API_URL = `${(import.meta.env?.VITE_API_URL || 'http://localhost:7173').replace(/\/+$/, '')}/api`;
 
 // Mis endpoints responden { error: "..." }; el login responde { message: "..." }.
 function mensajeDeError(body, status) {
@@ -24,6 +24,12 @@ export async function apiFetch(endpoint, options = {}) {
     });
 
     const body = await response.json().catch(() => null);
+
+    // Token vencido o invalidado (no aplica a un login fallido)
+    if (response.status === 401 && token && localStorage.getItem("token") === token
+        && !/^\/auth\//i.test(endpoint)) {
+        window.dispatchEvent(new Event("sesion-vencida"));
+    }
 
     if (!response.ok) {
         const error = new Error(mensajeDeError(body, response.status));

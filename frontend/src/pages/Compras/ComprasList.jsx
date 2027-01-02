@@ -12,7 +12,7 @@ import {
   Typography,
 } from '@mui/material'
 import EstadoChip from '../../components/atoms/EstadoChip'
-import { ESTADOS_COMPRA, listarCompras } from '../../mocks/compras'
+import { ESTADOS_COMPRA, listarCompras } from './comprasApi'
 import { formatearFecha, pesos } from '../../utils/formatos'
 import PantallaCompras from './PantallaCompras'
 

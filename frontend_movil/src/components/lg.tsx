@@ -1,11 +1,15 @@
 import { useFocusEffect, useNavigation } from 'expo-router';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
-import { Alert, Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type ImageSourcePropType, type TextInputProps } from 'react-native';
+import { Platform, Alert, Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type ImageSourcePropType, type TextInputProps } from 'react-native';
 import { HojaInferior } from '@/components/base';
 import { USAR_API } from '@/services/api';
 
 export const C = { azul: '#0088FF', texto: '#1E1E1E', gris: '#707070', borde: '#DDE1E6', suave: '#E8F4FD', verde: '#21864B', rojo: '#C62828' };
-export const aviso = (e: unknown) => Alert.alert('Laguito Libre', e instanceof Error ? e.message : String(e));
+export const aviso = (e: unknown) => {
+  const texto = e instanceof Error ? e.message : String(e);
+  if (Platform.OS === 'web') window.alert(texto);
+  else Alert.alert('Laguito Libre', texto);
+};
 
 export function Pantalla({ children }: { children: ReactNode }) {
   const nav = useNavigation();

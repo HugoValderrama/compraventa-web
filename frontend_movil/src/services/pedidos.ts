@@ -1,3 +1,4 @@
+import { api, USAR_API } from '@/services/api';
 import type { Despacho, EstadoPedido, Pedido } from '@/types';
 import { siguienteEstado } from '@/utils/pedidos';
 
@@ -52,15 +53,19 @@ let pedidos: Pedido[] = [
 ];
 
 // TODO: conectar API en todas las funciones
-export const getPurchases = async (estado?: EstadoPedido) => pedidos.filter((p) => !p.soloVendedor && (!estado || p.estado === estado)); // GET /api/orders/mine
+export const getPurchases = async (estado?: EstadoPedido): Promise<Pedido[]> =>
+  USAR_API ? comprasApi(estado) : pedidos.filter((p) => !p.soloVendedor && (!estado || p.estado === estado));
 export async function getReceivedOrders(estado?: EstadoPedido) { // GET /api/orders/received
+  if (USAR_API) return recibidosApi(estado);
   await esperar();
   return pedidos.filter((p) => p.tienda === TIENDA_DEMO && (!estado || p.estado === estado));
 }
 export const getAllOrders = async (estado?: EstadoPedido) => pedidos.filter((p) => !estado || p.estado === estado); // GET /api/admin/orders
-export const getOrder = async (id: number) => pedidos.find((p) => p.id === id); // GET /api/orders/:id
+export const getOrder = async (id: number): Promise<Pedido | undefined> =>
+  USAR_API ? aPedido(await pedir(`/api/compras/${id}`)) : pedidos.find((p) => p.id === id);
 // Pedido recibido por el emprendedor; undefined si no es de sus productos (la API responderá 404).
 export async function getReceivedOrder(id: number) { // GET /api/orders/:id
+  if (USAR_API) return recibidoApi(id);
   await esperar();
   return pedidos.find((p) => p.id === id && p.tienda === TIENDA_DEMO);
 }
@@ -71,6 +76,7 @@ export async function createOrder(datos: Omit<Pedido, 'id'>) { // POST /api/orde
 }
 // Solo avanza al siguiente estado (o cancela). Con el mismo estado, solo actualiza los datos de despacho.
 export async function updateOrderStatus(id: number, estado: EstadoPedido, despacho?: Despacho) { // PATCH /api/orders/:id/status
+  if (USAR_API) return cambiarApi(id, estado, despacho);
   await esperar();
   const actual = pedidos.find((p) => p.id === id);
   if (!actual) throw new Error('Pedido no encontrado.');
@@ -89,4 +95,97 @@ export async function requestOrderCancellation(id: number, motivo: string) { // 
   const nuevo: Pedido = { ...actual, cancelacionSolicitada: true, motivoCancelacion: motivo };
   pedidos = pedidos.map((p) => (p.id === id ? nuevo : p));
   return nuevo;
+}
+
+// ---------- API ----------
+const pedir = <T = any>(ruta: string, opciones?: Parameters<typeof api>[1]) =>
+  api<any>(ruta, opciones).then((r) => (r?.data ?? r) as T);
+
+function aEstado(texto: string, pago: string): EstadoPedido {
+  const t = (texto ?? '').toLowerCase();
+  if (pago === 'Cancelada') return 'Cancelado';
+  if (t.includes('entregado')) return 'Entregado';
+  if (t.includes('prepara')) return 'En preparación';
+  if (/enviado|despachado|reparto|camino/.test(t)) return 'Enviado';
+  return 'Recibido';
+}
+
+function aPedido(d: any, cliente = ''): Pedido {
+  const x = d.despacho;
+  const estado = aEstado(d.estadoPedido, d.estadoPago);
+  return {
+    id: d.idVenta, fecha: d.fecha, cliente, tienda: 'Emprendedor', estado, envio: d.costoEnvio,
+    medioPago: d.pago?.tipo, pagado: d.estadoPago === 'Pagada',
+    montos: { neto: d.totalSinIva, iva: d.iva, descuento: d.descuento, total: d.totalAPagar },
+    items: d.lineas.map((l: any) => ({ productoId: l.itemId, nombre: l.nombre, variante: l.variante ?? undefined, cantidad: l.cantidad, precio: l.precioUnitario })),
+    despacho: x
+      ? {
+          tipo: 'despacho', direccion: x.direccion, empresa: x.empresaTransporte,
+          seguimiento: estado === 'Enviado' || estado === 'Entregado' ? String(x.idSeguimiento) : undefined,
+          ultimaActualizacion: x.fechaLlegada ?? x.fechaSalida ?? undefined,
+        }
+      : { tipo: 'retiro' },
+  };
+}
+
+// El backend entrega las ventas por páginas: se recorren todas.
+async function todasLasVentas(ruta: string): Promise<any[]> {
+  const todas: any[] = [];
+  for (let pagina = 1; ; pagina++) {
+    const r = await pedir(`${ruta}?pagina=${pagina}&tamano=100`);
+    todas.push(...r.items);
+    if (!r.items.length || !(todas.length < r.total)) return todas;
+  }
+}
+
+// Pide de a 10 para no lanzar cientos de solicitudes a la vez.
+async function enGrupos<T, R>(lista: T[], fn: (x: T) => Promise<R>) {
+  const resultado: R[] = [];
+  for (let i = 0; i < lista.length; i += 10) {
+    resultado.push(...(await Promise.all(lista.slice(i, i + 10).map(fn))));
+  }
+  return resultado;
+}
+
+// El listado no trae los productos, así que se pide el detalle de cada venta.
+async function comprasApi(estado?: EstadoPedido) {
+  const ventas = await todasLasVentas('/api/compras');
+  const lista = await enGrupos(ventas, async (v) => aPedido(await pedir(`/api/compras/${v.idventa}`)));
+  return lista.filter((p) => !estado || p.estado === estado);
+}
+
+async function recibidosApi(estado?: EstadoPedido) {
+  const ventas = await todasLasVentas('/api/pedidos');
+  const lista = await enGrupos(ventas, async (v) => aPedido(await pedir(`/api/pedidos/${v.idventa}`), v.clienteNombre));
+  return lista.filter((p) => !estado || p.estado === estado);
+}
+
+async function recibidoApi(id: number) {
+  const [detalle, ventas] = await Promise.all([pedir(`/api/pedidos/${id}`), todasLasVentas('/api/pedidos')]);
+  return aPedido(detalle, ventas.find((v) => v.idventa === id)?.clienteNombre ?? 'Cliente');
+}
+
+async function cambiarApi(id: number, estado: EstadoPedido, despacho?: Despacho) {
+  const actual = await pedir(`/api/pedidos/${id}`);
+  const enviar = (nuevo: string) => pedir(`/api/pedidos/${id}/estado`, { metodo: 'PUT', cuerpo: { estado: nuevo } });
+  const sinCambio = estado === aEstado(actual.estadoPedido, actual.estadoPago);
+
+  if (despacho?.empresa && despacho.empresa !== actual.despacho?.empresaTransporte) {
+    const transportes = await pedir<{ rut: string; razonSocial: string }[]>('/api/pedidos/transportes');
+    const buscada = despacho.empresa.toLowerCase();
+    const t = transportes.find((e) => e.razonSocial.toLowerCase().includes(buscada) || buscada.includes(e.razonSocial.toLowerCase()));
+    if (!t) throw new Error(`Transportista no registrado. Disponibles: ${transportes.map((e) => e.razonSocial).join(', ')}`);
+    await pedir(`/api/pedidos/${id}/despacho`, { metodo: 'PUT', cuerpo: { empresaTransporteId: t.rut } });
+  }
+
+  if (!sinCambio) {
+    if (estado === 'En preparación') await enviar('En Preparación');
+    else if (estado === 'Enviado') await enviar('Despachado');
+    else if (estado === 'Entregado') {
+      // El backend avanza de a un paso: Despachado -> En reparto -> Entregado.
+      if (actual.despacho?.estado === 'Despachado') await enviar('En reparto');
+      await enviar('Entregado');
+    } else throw new Error('Este cambio de estado no está disponible.');
+  }
+  return recibidoApi(id);
 }

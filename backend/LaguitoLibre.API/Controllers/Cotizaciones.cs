@@ -246,6 +246,8 @@ public class CotizacionesController(AppDbContext db, IConfiguration config) : Co
     [HttpPost("{id:int}/aceptar")]
     public async Task<ActionResult<CotizacionDto>> Aceptar(int id, CancellationToken ct)
     {
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        await db.Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM cotizacion WHERE idcotizacion = {id} FOR UPDATE", ct);
         var run = User.Run();
         if (run is null) return Unauthorized();
 
@@ -259,11 +261,13 @@ public class CotizacionesController(AppDbContext db, IConfiguration config) : Co
         {
             cotizacion.Estado = EstadosCotizacion.Expirada;
             await db.SaveChangesAsync(ct);
+            await tx.CommitAsync(ct);
             return Conflict(new { error = "La cotización expiró y ya no se puede aceptar." });
         }
 
         cotizacion.Estado = EstadosCotizacion.Aceptada;
         await db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
         return cotizacion.ADto();
     }
 
@@ -273,6 +277,8 @@ public class CotizacionesController(AppDbContext db, IConfiguration config) : Co
     [HttpPut("{id:int}")]
     public async Task<IActionResult> Actualizar(int id, ActualizarCotizacionDto dto, CancellationToken ct)
     {
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        await db.Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM cotizacion WHERE idcotizacion = {id} FOR UPDATE", ct);
         var run = User.Run();
         if (run is null) return Unauthorized(RespuestaApi.Fallo("Debes iniciar sesión."));
 
@@ -330,6 +336,7 @@ public class CotizacionesController(AppDbContext db, IConfiguration config) : Co
         // Se fija el total después, por si un trigger de la base tocó el Precio al guardar los ítems.
         cotizacion.Precio = (int)total;
         await db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
 
         return Ok(RespuestaApi.Exito("Cotización actualizada.", cotizacion.ADto()));
     }
@@ -339,6 +346,8 @@ public class CotizacionesController(AppDbContext db, IConfiguration config) : Co
     [HttpDelete("{id:int}")]
     public async Task<IActionResult> Eliminar(int id, CancellationToken ct)
     {
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        await db.Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM cotizacion WHERE idcotizacion = {id} FOR UPDATE", ct);
         var run = User.Run();
         if (run is null) return Unauthorized(RespuestaApi.Fallo("Debes iniciar sesión."));
 
@@ -355,6 +364,7 @@ public class CotizacionesController(AppDbContext db, IConfiguration config) : Co
         db.RemoveRange(cotizacion.Presupuesta);
         db.Remove(cotizacion);
         await db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
 
         return NoContent();
     }
@@ -410,6 +420,8 @@ public class CotizacionesRecibidasController(AppDbContext db) : ControllerBase
     public async Task<ActionResult<CotizacionDto>> Responder(
         int id, ResponderCotizacionDto dto, CancellationToken ct)
     {
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        await db.Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM cotizacion WHERE idcotizacion = {id} FOR UPDATE", ct);
         var run = User.Run();
         if (run is null) return Unauthorized();
 
@@ -427,6 +439,7 @@ public class CotizacionesRecibidasController(AppDbContext db) : ControllerBase
         {
             cotizacion.Estado = EstadosCotizacion.Expirada;
             await db.SaveChangesAsync(ct);
+            await tx.CommitAsync(ct);
             return Conflict(new { error = "La cotización expiró y ya no se puede responder." });
         }
 
@@ -468,6 +481,7 @@ public class CotizacionesRecibidasController(AppDbContext db) : ControllerBase
         cotizacion.FechaUltimoAjuste = hoy;
 
         await db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
         return cotizacion.ADto();
     }
 
@@ -477,6 +491,8 @@ public class CotizacionesRecibidasController(AppDbContext db) : ControllerBase
     [HttpPut("{id:int}")]
     public async Task<IActionResult> CorregirRespuesta(int id, ResponderCotizacionDto dto, CancellationToken ct)
     {
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        await db.Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM cotizacion WHERE idcotizacion = {id} FOR UPDATE", ct);
         var run = User.Run();
         if (run is null) return Unauthorized(RespuestaApi.Fallo("Debes iniciar sesión."));
 
@@ -507,6 +523,7 @@ public class CotizacionesRecibidasController(AppDbContext db) : ControllerBase
         {
             cotizacion.Estado = EstadosCotizacion.Expirada;
             await db.SaveChangesAsync(ct);
+            await tx.CommitAsync(ct);
             return Conflict(RespuestaApi.Fallo("La cotización expiró y ya no se puede corregir."));
         }
 
@@ -538,6 +555,7 @@ public class CotizacionesRecibidasController(AppDbContext db) : ControllerBase
         cotizacion.FechaUltimoAjuste = hoy;
 
         await db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
         return Ok(RespuestaApi.Exito("Respuesta corregida.", cotizacion.ADto()));
     }
 }

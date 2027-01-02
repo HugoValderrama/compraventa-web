@@ -10,6 +10,10 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.IdentityModel.Tokens;
 
+using LaguitoLibre.API.Features;
+using LaguitoLibre.API.Services;
+QuestPDF.Settings.License = QuestPDF.Infrastructure.LicenseType.Community;
+
 var builder = WebApplication.CreateBuilder(args);
 
 // ---------- Base de datos (PostgreSQL) ----------
@@ -53,7 +57,7 @@ builder.Services
             ClockSkew = TimeSpan.FromMinutes(1),
             RoleClaimType = ClaimTypes.Role,
             NameClaimType = ClaimTypes.NameIdentifier
-        };
+        }; options.Events = new JwtBearerEvents { OnTokenValidated = LaguitoLibre.API.Services.HuellaClave.ValidarAsync };
     });
 
 builder.Services.AddAuthorization();
@@ -85,10 +89,48 @@ builder.Services.Configure<RouteHandlerOptions>(
     options => options.ThrowOnBadRequest = false);
 builder.Services.AddOpenApi();
 
+// ---------- Servicios de la aplicación ----------
+builder.Services.AddScoped<AdminDashboardService>();
+builder.Services.AddScoped<AdminVentaService>();
+builder.Services.AddScoped<CategoriaService>();
+builder.Services.AddScoped<CheckoutService>();
+builder.Services.AddScoped<CompraClienteService>();
+builder.Services.AddScoped<CotizacionReporteService>();
+builder.Services.AddScoped<DespachoService>();
+builder.Services.AddScoped<PdfService>();
+builder.Services.AddScoped<PedidoDetalleService>();
+builder.Services.AddScoped<PedidoListadoService>();
+builder.Services.AddScoped<PedidoService>();
+builder.Services.AddScoped<ReporteService>();
+builder.Services.AddHostedService<CotizacionesVencimientoService>();
+
+// ---------- Límite de intentos de login ----------
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = 429;
+    options.OnRejected = async (ctx, token) =>
+        await ctx.HttpContext.Response.WriteAsJsonAsync(
+            new { message = "Demasiados intentos. Espera un minuto." }, token);
+    options.AddPolicy("login", http =>
+        System.Threading.RateLimiting.RateLimitPartition.GetFixedWindowLimiter(
+            http.Connection.RemoteIpAddress?.ToString() ?? "desconocida",
+            _ => new System.Threading.RateLimiting.FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 10,
+                Window = TimeSpan.FromMinutes(1)
+            }));
+});
+
 // Primero se crea app.
 var app = builder.Build();
 
 // Después se utiliza.
+// IP y https reales detrás de un proxy (por defecto solo confía en la misma máquina)
+app.UseForwardedHeaders(new ForwardedHeadersOptions
+{
+    ForwardedHeaders = Microsoft.AspNetCore.HttpOverrides.ForwardedHeaders.XForwardedFor
+        | Microsoft.AspNetCore.HttpOverrides.ForwardedHeaders.XForwardedProto
+});
 app.UseExceptionHandler();
 app.UseStatusCodePages();
 
@@ -113,6 +155,7 @@ app.UseStaticFiles(new StaticFileOptions
 });
 
 app.UseCors("Frontend");   // antes de autenticación y autorización
+app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
 

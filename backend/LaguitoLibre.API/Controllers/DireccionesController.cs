@@ -139,6 +139,17 @@ public class DireccionesController : ControllerBase
             return BadRequest(new { mensaje = "Ese código postal ya está registrado bajo otra comuna." });
         }
 
+        // Si ya se usó en despachos: copia para despachos antiguos, se edita una nueva
+        if (await _context.Despacho.AnyAsync(dp => dp.DireccionId == id))
+        {
+            var usuario = await _context.Usuario
+                .Include(u => u.Direccion)
+                .FirstAsync(u => u.Run == run);
+            usuario.Direccion.Remove(direccion);
+            direccion = new Direccion();
+            usuario.Direccion.Add(direccion);
+        }
+
         direccion.Calle = request.Calle.Trim();
         direccion.Numero = request.Numero;
         direccion.Departamento = string.IsNullOrWhiteSpace(request.Departamento) ? null : request.Departamento.Trim();

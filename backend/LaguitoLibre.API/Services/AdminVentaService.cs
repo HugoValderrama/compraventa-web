@@ -28,69 +28,65 @@ public class AdminVentaService
     // Pendiente->Pagada, Pendiente->Cancelada, Pagada->Cancelada. Cancelar devuelve el stock.
     public async Task<ServiceResult<PedidoDetalleDto>> CambiarEstadoPagoAsync(int id, CambiarEstadoDto dto)
     {
-        var venta = await _context.Venta.FirstOrDefaultAsync(v => v.Idventa == id);
+        var venta = await _context.Venta.AsNoTracking().FirstOrDefaultAsync(v => v.Idventa == id);
         if (venta == null) return ServiceResult<PedidoDetalleDto>.NotFound("Venta no encontrada.");
 
         var nuevo = dto.Estado.Trim();
         if (nuevo is not ("Pendiente" or "Pagada" or "Cancelada"))
             return ServiceResult<PedidoDetalleDto>.BadRequest("Estado inválido. Usa: Pendiente, Pagada o Cancelada.");
 
-        var permitido = (venta.Estadopago, nuevo) switch
-        {
-            ("Pendiente", "Pagada") or ("Pendiente", "Cancelada") or ("Pagada", "Cancelada") => true,
-            _ => false
-        };
-        if (!permitido)
-            return ServiceResult<PedidoDetalleDto>.Conflict($"No se puede pasar de '{venta.Estadopago}' a '{nuevo}'.");
-
-        // Stock a reponer si se cancela: fila -> (stock antes, unidades a devolver)
-        var reposicion = new Dictionary<Contiene, (int Antes, int Cantidad)>();
+        var anterior = venta.Estadopago;
+        // La BD no permite modificar ventas pagadas
+        if (anterior != "Pendiente" || nuevo == "Pendiente")
+            return ServiceResult<PedidoDetalleDto>.Conflict($"No se puede pasar de '{anterior}' a '{nuevo}'.");
 
         if (nuevo == "Cancelada")
         {
             var entregado = await (from r in _context.Requiere
                                    where r.VentaId == id
                                    join d in _context.Despacho on r.DespachoId equals d.Idseguimiento
-                                   select d.Estadoenvio).FirstOrDefaultAsync() == "Entregado";
+                                   where d.Estadoenvio == "Entregado"
+                                   select d.Idseguimiento).AnyAsync();
             if (entregado)
                 return ServiceResult<PedidoDetalleDto>.Conflict("No se puede cancelar un pedido ya entregado (usa una devolución).");
-
-            // Inventario con mas unidades de ese producto/variante (varias lineas pueden caer en la misma fila)
-            foreach (var l in await _context.Compra.Where(c => c.VentaId == id).ToListAsync())
-            {
-                var fila = await _context.Contiene
-                    .Where(c => c.ProductoId == l.ProductoId && c.VarianteId == l.VarianteId)
-                    .OrderByDescending(c => c.Stock).FirstOrDefaultAsync();
-                if (fila == null) continue;
-
-                reposicion[fila] = reposicion.TryGetValue(fila, out var previo)
-                    ? (previo.Antes, previo.Cantidad + l.Cantidad)
-                    : (fila.Stock, l.Cantidad);
-            }
         }
 
         await using var tx = await _context.Database.BeginTransactionAsync();
         try
         {
-            venta.Estadopago = nuevo;
-            await _context.SaveChangesAsync();
+            // Solo cambia si sigue en el estado leído: evita reponer dos veces
+            var cambiadas = await _context.Venta
+                .Where(v => v.Idventa == id && v.Estadopago == anterior)
+                .ExecuteUpdateAsync(s => s.SetProperty(v => v.Estadopago, nuevo));
+            if (cambiadas == 0)
+                return ServiceResult<PedidoDetalleDto>.Conflict("La venta cambió mientras se actualizaba.");
 
-            // Un trigger de la BD tambien puede devolver el stock al cancelar. Para no devolverlo dos
-            // veces, se recarga la fila: si el valor no cambio, el trigger no actuo y se repone aqui.
-            foreach (var (fila, rep) in reposicion)
+            if (nuevo == "Cancelada")
             {
-                await _context.Entry(fila).ReloadAsync();
-                if (fila.Stock == rep.Antes)
-                    fila.Stock = rep.Antes + rep.Cantidad;
+                var lineas = await _context.Compra.AsNoTracking().Where(c => c.VentaId == id).ToListAsync();
+                foreach (var l in lineas)
+                {
+                    // Mismo criterio de filas que fn_descontar_stock
+                    var filaId = await _context.Contiene
+                        .Where(c => c.ProductoId == l.ProductoId && (l.VarianteId == null || c.VarianteId == l.VarianteId))
+                        .OrderByDescending(c => c.Stock)
+                        .Select(c => (int?)c.Idcontiene)
+                        .FirstOrDefaultAsync();
+                    if (filaId == null) continue;
+
+                    await _context.Contiene
+                        .Where(c => c.Idcontiene == filaId)
+                        .ExecuteUpdateAsync(s => s.SetProperty(c => c.Stock, c => c.Stock + l.Cantidad));
+                }
             }
-            if (reposicion.Count > 0) await _context.SaveChangesAsync();
 
             await tx.CommitAsync();
         }
-        catch (DbUpdateException ex)
+        catch (Exception ex) when (ex is DbUpdateException or System.Data.Common.DbException)
         {
+            Console.Error.WriteLine(ex);
             await tx.RollbackAsync();
-            return ServiceResult<PedidoDetalleDto>.Conflict("No se pudo actualizar la venta.", ex.InnerException?.Message);
+            return ServiceResult<PedidoDetalleDto>.Conflict("No se pudo actualizar la venta.");
         }
 
         return await DetalleAsync(id);
@@ -130,7 +126,7 @@ public class AdminVentaService
         _context.Venta.Remove(venta);
         try { await _context.SaveChangesAsync(); }
         catch (DbUpdateException ex)
-        { return ServiceResult<bool>.Conflict("No se pudo eliminar la venta.", ex.InnerException?.Message); }
+        { Console.Error.WriteLine(ex); return ServiceResult<bool>.Conflict("No se pudo eliminar la venta."); }
 
         return ServiceResult<bool>.Ok(true);
     }

@@ -25,6 +25,7 @@ public static class ComunidadEndpoints
         rutas.MapGet("/api/resenas", ResenasEndpoints.Listar).AllowAnonymous().WithTags("Reseñas");
         rutas.MapPost("/api/resenas", ResenasEndpoints.Crear).RequireAuthorization().WithTags("Reseñas");
         rutas.MapGet("/api/resenas/mias", ResenasEndpoints.Mias).RequireAuthorization().WithTags("Reseñas");
+        rutas.MapGet("/api/emprendedor/calificaciones", CalificacionesEndpoints.Recibidas).RequireAuthorization().WithTags("Reseñas");
         rutas.MapGet("/api/emprendedor/dashboard", DashboardEndpoints.Obtener)
             .RequireAuthorization(p => p.RequireRole("Emprendedor")).WithTags("Dashboard");
         return app;

@@ -1,4 +1,3 @@
-
 import { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
@@ -20,6 +19,7 @@ import { colores } from '@/constants/tema';
 import { Boton, Tarjeta } from '@/components/base';
 import { useApp } from '@/context/app';
 import { USAR_API } from '@/services/api';
+import { agregarAlCarrito as agregarEnApi } from '@/services/carrito';
 
 import {
   obtenerProducto,
@@ -254,7 +254,7 @@ if (!USAR_API || (usuario && modo === 'cliente')) {
   // AGREGAR AL CARRITO
   // =====================================
 
-  function agregarAlCarrito() {
+  async function agregarAlCarrito() {
     if (!producto) return;
 
     if (visitante) {
@@ -263,11 +263,6 @@ if (!USAR_API || (usuario && modo === 'cliente')) {
     }
 
     if (!esCliente) return;
-
-    if (USAR_API) {
-      setAviso('La conexión del carrito al backend está pendiente.');
-      return;
-    }
 
     if (!variante) {
       setAviso(`Selecciona ${producto.tipoVariante.toLowerCase()}.`);
@@ -283,6 +278,22 @@ if (!USAR_API || (usuario && modo === 'cliente')) {
 
     if (!Number.isSafeInteger(productoId)) {
       setAviso('El identificador del producto no es válido.');
+      return;
+    }
+
+    if (USAR_API) {
+      if (ocupado) return;
+      setOcupado(true);
+      try {
+        // Los ids "v1", "v2"… son de relleno: el producto no tiene variantes reales.
+        const idVariante = /^\d+$/.test(variante.id) ? Number(variante.id) : undefined;
+        await agregarEnApi(productoId, cantidad, idVariante);
+        setAviso('Producto agregado al carrito correctamente.');
+      } catch (e) {
+        setAviso(e instanceof Error ? e.message : 'No se pudo agregar al carrito.');
+      } finally {
+        setOcupado(false);
+      }
       return;
     }
 

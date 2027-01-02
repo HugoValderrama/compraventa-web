@@ -1,6 +1,6 @@
 import { validarCarritoActual } from './carrito.js'
 
-const API_BASE = 'http://localhost:7173/api'
+const API_BASE = `${(import.meta.env?.VITE_API_URL || 'http://localhost:7173').replace(/\/+$/, '')}/api`
 const CLAVE_SELECCIONADA = 'laguito-libre.direccion-envio-seleccionada.v1'
 const CLAVE_CACHE = 'laguito-libre.direcciones-cache.v1'
 const EVENTO_DIRECCIONES = 'laguito-libre:direcciones-actualizadas'

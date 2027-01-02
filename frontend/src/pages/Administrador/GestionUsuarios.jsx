@@ -6,7 +6,7 @@ import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 
 import AccountCircleOutlinedIcon from '@mui/icons-material/AccountCircleOutlined';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 
 import MenuAdmin from '../../components/molecules/MenuAdmin';
 
@@ -79,58 +79,13 @@ import PersonIcon from '@mui/icons-material/Person';
 
 import StorefrontIcon from '@mui/icons-material/Storefront';
 
+import { apiFetch } from '../../services/api';
 import { validarRun } from '../../utils/validarRun.js';
 
 
 const MORADO = '#3026A6';
 
 const AZUL = '#0095FF';
-
-const usuariosIniciales = [
-
-  {
-
-    id: 1,
-
-    nombre: 'Juan Pérez',
-
-    run: '12345678-9',
-
-    correo: 'juan@gmail.com',
-
-    tipo: 'Cliente',
-
-  },
-
-  {
-
-    id: 2,
-
-    nombre: 'María González',
-
-    run: '98765432-1',
-
-    correo: 'maria@gmail.com',
-
-    tipo: 'Emprendedor',
-
-  },
-
-  {
-
-    id: 3,
-
-    nombre: 'Pedro Soto',
-
-    run: '11222333-4',
-
-    correo: 'pedro@gmail.com',
-
-    tipo: 'Cliente',
-
-  },
-
-];
 
 const formularioInicial = {
 
@@ -146,7 +101,7 @@ const formularioInicial = {
 
 export default function GestionUsuarios() {
 
-  const [usuarios, setUsuarios] = useState(usuariosIniciales);
+  const [usuarios, setUsuarios] = useState([]);
 
   const [busqueda, setBusqueda] = useState('');
 
@@ -188,6 +143,25 @@ const irA = (destino) => {
 
   const [mensaje, setMensaje] = useState('');
   const [intentoGuardar, setIntentoGuardar] = useState(false);
+
+  const cargar = async () => {
+    try {
+      const r = await apiFetch('/admin/usuarios');
+      const lista = Array.isArray(r) ? r : r.items;
+      setUsuarios(lista.map((u) => ({
+        id: u.run,
+        run: u.run,
+        nombre: [u.nombre1, u.nombre2, u.apellido1, u.apellido2].filter(Boolean).join(' '),
+        correo: u.correos?.[0] ?? '',
+        tipo: u.esEmprendedor ? 'Emprendedor' : u.esCliente ? 'Cliente' : u.roles?.[0] ?? '',
+        original: u,
+      })));
+    } catch (e) {
+      setMensaje(`Error: ${e.message}`);
+    }
+  };
+
+  useEffect(() => { cargar(); }, []);
 
   const sugerenciasCorreo = useMemo(() => {
     const correo = formulario.correo.trim();
@@ -318,7 +292,7 @@ const irA = (destino) => {
 
   };
 
-  const guardarUsuario = (evento) => {
+  const guardarUsuario = async (evento) => {
     evento.preventDefault();
     setIntentoGuardar(true);
 
@@ -349,47 +323,85 @@ const irA = (destino) => {
     };
 
     if (modo === 'crear') {
-      setUsuarios((actuales) => [
-        ...actuales,
-        { id: Date.now(), ...datosUsuario },
-      ]);
-      setMensaje('Usuario creado correctamente.');
-    } else {
-      setUsuarios((actuales) =>
-        actuales.map((usuario) =>
-          usuario.id === usuarioSeleccionado.id
-            ? { ...usuario, ...datosUsuario }
-            : usuario
-        )
-      );
-      setMensaje('Usuario actualizado correctamente.');
+      const n = nombreLimpio.split(' ');
+      const { fechanac = '', telefono = '', clave = '', confirmarClave = '' } = formulario;
+      if (n.length < 2 || !fechanac || telefono.length !== 8 || !clave) {
+        setMensaje('Error: ingresa nombre y apellido, fecha de nacimiento, 8 dígitos de teléfono y clave.');
+        return;
+      }
+      if (clave !== confirmarClave) {
+        setMensaje('Error: las contraseñas no coinciden.');
+        return;
+      }
+      const datos = {
+        run: formulario.run.replace(/\./g, ''),
+        nombre1: n[0],
+        nombre2: n.length > 3 ? n.slice(1, -2).join(' ') : null,
+        apellido1: n.length > 2 ? n[n.length - 2] : n[1],
+        apellido2: n.length > 2 ? n[n.length - 1] : null,
+        correo: correoLimpio,
+        telefono, fechanac, clave, confirmarClave,
+        rol: formulario.tipo,
+      };
+      try {
+        await apiFetch('/admin/usuarios', { method: 'POST', body: datos });
+        await cargar();
+        setMensaje('Usuario creado correctamente.');
+        setIntentoGuardar(false);
+        setDialogoAbierto(false);
+      } catch (e) {
+        setMensaje(`Error: ${e.message}`);
+      }
+      return;
     }
-
-    setIntentoGuardar(false);
-    setDialogoAbierto(false);
+    const o = usuarioSeleccionado.original;
+    if (datosUsuario.run !== usuarioSeleccionado.run || datosUsuario.tipo !== usuarioSeleccionado.tipo) {
+      setMensaje('Error: el RUN y el tipo de usuario no se pueden modificar.');
+      return;
+    }
+    let { nombre1, nombre2, apellido1, apellido2 } = o;
+    if (nombreLimpio !== usuarioSeleccionado.nombre) {
+      const n = nombreLimpio.split(' ');
+      if (n.length < 2) {
+        setMensaje('Error: ingresa nombre y apellido.');
+        return;
+      }
+      nombre1 = n[0];
+      nombre2 = n.length > 3 ? n.slice(1, -2).join(' ') : null;
+      apellido1 = n.length > 2 ? n[n.length - 2] : n[1];
+      apellido2 = n.length > 2 ? n[n.length - 1] : null;
+    }
+    const datos = {
+      nombre1, nombre2, apellido1, apellido2,
+      fechaNacimiento: o.fechaNacimiento,
+      correos: [correoLimpio, ...(o.correos ?? []).slice(1)],
+      telefonos: o.telefonos ?? [],
+    };
+    try {
+      await apiFetch(`/admin/usuarios/${usuarioSeleccionado.id}`, { method: 'PUT', body: datos });
+      await cargar();
+      setMensaje('Usuario actualizado correctamente.');
+      setIntentoGuardar(false);
+      setDialogoAbierto(false);
+    } catch (e) {
+      setMensaje(`Error: ${e.message}`);
+    }
   };
 
-  const eliminarUsuario = () => {
-
-    setUsuarios((actuales) =>
-
-      actuales.filter(
-
-        (usuario) => usuario.id !== usuarioSeleccionado.id
-
-      )
-
-    );
-
+  const eliminarUsuario = async () => {
+    try {
+      await apiFetch(`/admin/usuarios/${usuarioSeleccionado.id}`, { method: 'DELETE' });
+      await cargar();
+      setMensaje('Usuario eliminado correctamente.');
+    } catch (e) {
+      setMensaje(`Error: ${e.message}`);
+    }
     setDialogoEliminar(false);
-
     setUsuarioSeleccionado(null);
-
-    setMensaje('Usuario eliminado correctamente.');
-
   };
 
   const esError =
+    mensaje.startsWith('Error') ||
     mensaje.includes('no es válido') ||
     mensaje.includes('obligatorios') ||
     mensaje.includes('solo puede contener') ||
@@ -1325,6 +1337,28 @@ return (
                 )}
               />
 
+              {modo === 'crear' && [
+                ['fechanac', 'Fecha de nacimiento', 'date'],
+                ['telefono', 'Teléfono (8 dígitos después del +56 9)', 'tel'],
+                ['clave', 'Contraseña', 'password'],
+                ['confirmarClave', 'Confirmar contraseña', 'password'],
+              ].map(([name, label, type]) => (
+                <TextField
+                  key={name}
+                  fullWidth
+                  required
+                  name={name}
+                  label={label}
+                  type={type}
+                  autoComplete="new-password"
+                  value={formulario[name] ?? ''}
+                  onChange={(e) => {
+                    if (name === 'telefono' && !/^\d{0,8}$/.test(e.target.value)) return;
+                    manejarCambio(e);
+                  }}
+                  InputLabelProps={type === 'date' ? { shrink: true } : undefined}
+                />
+              ))}
               <TextField
 
                 select

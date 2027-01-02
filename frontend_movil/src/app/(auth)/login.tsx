@@ -1,6 +1,6 @@
 
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import {
   Image,
@@ -43,7 +43,8 @@ function formatearRun(valor: string) {
 }
 
 export default function Login() {
-  const { iniciarSesion, iniciarSesionApi } = useApp();
+  const { iniciarSesion, iniciarSesionApi, explorar } = useApp();
+  const { motivo } = useLocalSearchParams<{ motivo?: string }>();
 
   const [run, setRun] = useState('');
   const [clave, setClave] = useState('');
@@ -115,6 +116,12 @@ export default function Login() {
                 <Text style={estilos.titulo}>
                   Iniciar sesión
                 </Text>
+
+                {motivo === 'clave' ? (
+                  <Text style={{ color: colores.textoSecundario }}>
+                    Contraseña actualizada. Inicia sesión de nuevo.
+                  </Text>
+                ) : null}
 
                 {/* RUN */}
                 <View style={estilos.grupoCampo}>
@@ -242,6 +249,15 @@ export default function Login() {
                 ))}
               </>
             )}
+
+            <Pressable
+              style={estilos.botonRegistro}
+              accessibilityRole="button"
+              onPress={() => { explorar(); router.replace('/'); }}
+            >
+              <Text style={estilos.enlace}>Explorar sin cuenta</Text>
+            </Pressable>
+
           </Tarjeta>
         </View>
       </ScrollView>

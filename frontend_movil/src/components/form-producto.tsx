@@ -4,7 +4,7 @@ import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Image, View } from 'react-native';
 import { Btn, Campo, Pantalla, Selector, Tarj, aviso } from '@/components/lg';
-import { API_URL, USAR_API, api, leerToken } from '@/services/api';
+import { API_URL, USAR_API, api, leerToken, expirarSesion } from '@/services/api';
 import { guardarProducto, obtenerProducto, productosDemo, type Producto } from '@/services/vendedor';
 
 const ENTREGAS = ['Envío y retiro en taller', 'Solo envío', 'Solo retiro en taller'];
@@ -14,6 +14,7 @@ async function subirFoto(uri: string): Promise<string> {
   const datos = new FormData();
   datos.append('archivo', new File(uri) as any);
   const res = await fetch(`${API_URL}/api/uploads/fotos`, { method: 'POST', headers: { Authorization: `Bearer ${await leerToken()}` }, body: datos });
+  if (res.status === 401) await expirarSesion();
   const cuerpo = await res.json().catch(() => null);
   if (!res.ok) throw new Error(cuerpo?.detail ?? cuerpo?.error ?? cuerpo?.message ?? 'No se pudo subir la foto.');
   return cuerpo.url;

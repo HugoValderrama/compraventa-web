@@ -1,33 +1,54 @@
+import { useFocusEffect } from 'expo-router';
+import { useCallback, useState } from 'react';
 import { Text, View } from 'react-native';
 import { C, Pantalla, Tarj, s } from '@/components/lg';
+import { api, USAR_API } from '@/services/api';
 
-// El backend aún no tiene endpoint de calificaciones: son los datos del Figma.
-const estrellas = [['5 estrellas', 20], ['4 estrellas', 3], ['3 estrellas', 1], ['2 estrellas', 0], ['1 estrella', 0]] as const;
-const resenas = [
-  ['Isabel Vera', '5/5 · 13 oct 2026', 'Florero Gres Silvestre · #1042', 'El florero es precioso. Llegó muy bien protegido y en el plazo indicado.'],
-  ['Rodrigo Díaz', '5/5 · 11 oct 2026', 'Taller de cerámica inicial', 'Excelente experiencia, explican con paciencia. ¡Me encantó crear mi primera pieza!'],
-  ['Paula Castro', '4/5 · 8 oct 2026', 'Taza de gres natural · #1038', 'Muy linda y de buena calidad. El envío demoró un día más de lo esperado.'],
-];
+type Datos = {
+  total: number;
+  promedio: number | null;
+  estrellas: { estrellas: number; cantidad: number }[];
+  items: { id: number; autor: string; puntuacion: number; comentario: string | null; fecha: string; publicacion: string; ventaId: number }[];
+};
 
 export default function Calificaciones() {
+  const [datos, setDatos] = useState<Datos | null>(null);
+  const [error, setError] = useState('');
+
+  useFocusEffect(useCallback(() => {
+    if (!USAR_API) return;
+    setError('');
+    api<Datos>('/api/emprendedor/calificaciones').then(setDatos).catch((e: any) => setError(e.message));
+  }, []));
+
+  if (!datos || error) {
+    return (
+      <Pantalla>
+        <Tarj><Text style={s.detalle}>{error || (USAR_API ? 'Cargando…' : 'Sin datos en modo demo')}</Text></Tarj>
+      </Pantalla>
+    );
+  }
+
   return (
     <Pantalla>
       <Tarj>
-        <Text style={{ fontSize: 32, fontWeight: '700', color: C.texto }}>4,8 / 5</Text>
-        <Text style={{ fontSize: 13, color: C.gris }}>24 calificaciones de compras verificadas</Text>
-        {estrellas.map(([nombre, n]) => (
-          <View key={nombre} style={{ flexDirection: 'row', gap: 8 }}>
-            <Text style={{ fontSize: 14, color: C.gris }}>{nombre}</Text>
-            <Text style={{ fontSize: 14, fontWeight: '700', color: C.texto }}>{n}</Text>
+        <Text style={{ fontSize: 32, fontWeight: '700', color: C.texto }}>
+          {datos.promedio === null ? '—' : datos.promedio.toFixed(1).replace('.', ',')} / 5
+        </Text>
+        <Text style={{ fontSize: 13, color: C.gris }}>{datos.total} calificaciones de compras verificadas</Text>
+        {datos.estrellas.map((f) => (
+          <View key={f.estrellas} style={{ flexDirection: 'row', gap: 8 }}>
+            <Text style={{ fontSize: 14, color: C.gris }}>{f.estrellas} estrellas</Text>
+            <Text style={{ fontSize: 14, fontWeight: '700', color: C.texto }}>{f.cantidad}</Text>
           </View>
         ))}
       </Tarj>
-      {resenas.map(([quien, nota, que, texto]) => (
-        <Tarj key={quien}>
-          <Text style={s.nombre}>{quien}</Text>
-          <Text style={{ fontSize: 13, fontWeight: '700', color: C.azul }}>{nota}</Text>
-          <Text style={s.detalle}>{que}</Text>
-          <Text style={{ fontSize: 14, color: C.texto }}>{texto}</Text>
+      {datos.items.map((r) => (
+        <Tarj key={r.id}>
+          <Text style={s.nombre}>{r.autor}</Text>
+          <Text style={{ fontSize: 13, fontWeight: '700', color: C.azul }}>{r.puntuacion}/5 · {r.fecha.slice(0, 10)}</Text>
+          <Text style={s.detalle}>{r.publicacion} · #{r.ventaId}</Text>
+          {r.comentario ? <Text style={{ fontSize: 14, color: C.texto }}>{r.comentario}</Text> : null}
         </Tarj>
       ))}
     </Pantalla>

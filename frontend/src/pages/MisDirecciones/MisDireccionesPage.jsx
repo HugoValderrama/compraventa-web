@@ -20,7 +20,7 @@ import {
 import { FaMapMarkerAlt, FaEdit, FaTrash, FaPlus } from 'react-icons/fa'
 import TopNavBar from '../../components/organisms/TopNavBar'
 
-const API_BASE = 'http://localhost:7173/api'
+const API_BASE = `${(import.meta.env?.VITE_API_URL || 'http://localhost:7173').replace(/\/+$/, '')}/api`
 
 
 function obtenerToken() {

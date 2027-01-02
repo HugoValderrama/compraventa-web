@@ -24,13 +24,8 @@ import TopNavBar from '../../components/organisms/TopNavBar'
 import EstadoChip from '../../components/atoms/EstadoChip'
 import PasosPedido from '../../components/molecules/PasosPedido'
 import { apiFetch } from '../../services/api'
-import {
-  ESTADOS_PEDIDO,
-  comenzarPreparacion,
-  marcarEnviado,
-  obtenerPedido,
-  solicitarCancelacion,
-} from '../../mocks/pedidos'
+import { ESTADOS_PEDIDO } from '../../mocks/pedidos'
+import { comenzarPreparacion, marcarEnviado, obtenerPedido, solicitarCancelacion } from './pedidosApi'
 import { formatearFecha, formatearFechaHora, pesos } from '../../utils/formatos'
 
 const PATRON_SEGUIMIENTO = /^[A-Za-z0-9-]{6,30}$/

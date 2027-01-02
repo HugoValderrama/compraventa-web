@@ -1,4 +1,4 @@
-const API_BASE = 'http://localhost:7173/api'
+const API_BASE = `${(import.meta.env?.VITE_API_URL || 'http://localhost:7173').replace(/\/+$/, '')}/api`
 export const CLAVE_MENSAJERIA = 'laguito-libre.mensajeria.v1'
 export const EVENTO_MENSAJERIA = 'laguito-libre:mensajeria-actualizada'
 // En PostgreSQL la columna mensaje.contenido es varchar(500)

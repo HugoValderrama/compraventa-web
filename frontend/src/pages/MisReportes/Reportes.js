@@ -29,7 +29,7 @@ const ESTADO_DESDE_API = { Pagada: 'Finalizada', Pendiente: 'Pendiente', Cancela
 
 // READ
 export async function cargarVentas() {
-  const lista = await apiFetch('/admin/ventas')
+  const lista = await apiFetch('/admin/ventas/resumen')
 
   return lista.map((v) => ({
     id: `V-${String(v.id).padStart(4, '0')}`,

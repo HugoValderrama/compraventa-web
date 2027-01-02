@@ -1,12 +1,14 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { router, Tabs } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { router, Tabs, useFocusEffect } from 'expo-router';
+import { useCallback, useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Boton, Campo, HojaInferior, Tarjeta } from '@/components/base';
 import { colores, espacio, radio } from '@/constants/tema';
 import { useApp } from '@/context/app';
-import { getAddresses } from '@/services/direcciones';
+import { USAR_API } from '@/services/api';
+import { comprar, costoEnvio } from '@/services/carrito';
+import { obtenerDirecciones } from '@/services/direcciones';
 import { createOrder } from '@/services/pedidos';
 import type { Direccion } from '@/types';
 import { formatearFecha, hoyISO, pesos, sumarDias } from '@/utils/formato';
@@ -36,22 +38,36 @@ function Opcion({ activa, titulo, detalle, onPress }: { activa: boolean; titulo:
 }
 
 export default function Checkout() {
-  const { items, setItems, usuario } = useApp();
+  const { items, setItems, usuario, recargarCarrito } = useApp();
   const [paso, setPaso] = useState(0);
   const [direcciones, setDirecciones] = useState<Direccion[]>([]);
   const [elegida, setElegida] = useState(1);
   const [nueva, setNueva] = useState<Record<string, string> | null>(null);
   const [verRegiones, setVerRegiones] = useState(false);
   const [predeterminada, setPredeterminada] = useState(false);
-  const [metodo, setMetodo] = useState<'tarjeta' | 'transferencia'>('tarjeta');
-  const [tarjeta, setTarjeta] = useState({ numero: '', expira: '', cvv: '' });
   const [error, setError] = useState('');
+  const [envio, setEnvio] = useState(USAR_API ? 0 : DESPACHO);
+  const [envioListo, setEnvioListo] = useState(!USAR_API);
   const [enviando, setEnviando] = useState(false);
-  const [orden, setOrden] = useState<{ id: number; total: number } | null>(null);
+  const [orden, setOrden] = useState<{ ids: number[]; total: number } | null>(null);
+
+  useFocusEffect(useCallback(() => {
+    if (!USAR_API) return;
+    const fallo = (e: any) => setError(e.message);
+    setError('');
+    recargarCarrito().catch(fallo);
+    setEnvioListo(false);
+    costoEnvio().then((v) => { setEnvio(v); setEnvioListo(true); }).catch(fallo);
+    obtenerDirecciones().then((lista) => {
+      setDirecciones(lista.map((d) => ({ id: d.id, nombre: d.alias || d.comuna, calle: `${d.calle} ${d.numero}, ${d.comuna}` })));
+      setElegida((actual) => (lista.some((d) => d.id === actual) ? actual : lista[0]?.id ?? 0));
+    }).catch(fallo);
+  }, [recargarCarrito]));
 
   useEffect(() => {
+    if (USAR_API) return;
     (async () => {
-      const base = await getAddresses();
+      const base: typeof direcciones = [];
       try {
         const guardado = await AsyncStorage.getItem('direcciones');
         const { lista, preferida } = guardado ? JSON.parse(guardado) : { lista: base, preferida: base[0]?.id };
@@ -64,7 +80,8 @@ export default function Checkout() {
   }, []);
 
   const productos = items.reduce((s, i) => s + i.precio * i.cantidad, 0);
-  const total = productos + DESPACHO;
+  // Los precios ya incluyen IVA.
+  const total = productos + envio;
   const calle = direcciones.find((d) => d.id === elegida)?.calle ?? '';
 
   const guardarDireccion = () => {
@@ -84,23 +101,27 @@ export default function Checkout() {
   };
 
   const pagar = async () => {
-    const valida = tarjeta.numero.replace(/\s/g, '').length >= 13 && /^(0[1-9]|1[0-2])\/\d{2}$/.test(tarjeta.expira) && /^\d{3,4}$/.test(tarjeta.cvv);
-    if (metodo === 'tarjeta' && !valida) return setError('Revisa los datos de la tarjeta (expiración MM/AA)');
     setError('');
     setEnviando(true);
     try {
-      // Los datos de la tarjeta no se guardan ni se envían.
+      if (USAR_API) {
+        const r = await comprar({ tipo: 'Efectivo', nombre: 'Efectivo' }, elegida);
+        setOrden({ ids: r.ventas.map((v) => v.idVenta), total: r.ventas.reduce((s, v) => s + v.totalAPagar, 0) });
+        setPaso(2);
+        recargarCarrito().catch(() => {});
+        return;
+      }
       const pedido = await createOrder({
         fecha: hoyISO(), cliente: usuario?.nombre ?? '', estado: 'Recibido', envio: DESPACHO,
         tienda: [...new Set(items.map((i) => i.tienda))].join(', '),
         items: items.map((i) => ({ productoId: i.id, nombre: i.nombre, cantidad: i.cantidad, precio: i.precio })),
         despacho: { tipo: 'despacho', direccion: calle, fechaEstimada: sumarDias(3) },
       });
-      setOrden({ id: pedido.id, total });
+      setOrden({ ids: [pedido.id], total });
       setItems([]);
       setPaso(2);
-    } catch {
-      setError('No se pudo realizar el pedido. Intenta de nuevo.');
+    } catch (e: any) {
+      setError(e?.message ?? 'No se pudo realizar el pedido. Intenta de nuevo.');
     } finally {
       setEnviando(false);
     }
@@ -109,7 +130,6 @@ export default function Checkout() {
   const salir = (ruta: '/' | `/compras/${number}`) => {
     setOrden(null);
     setPaso(0);
-    setTarjeta({ numero: '', expira: '', cvv: '' });
     router.replace(ruta);
   };
 
@@ -129,7 +149,7 @@ export default function Checkout() {
         </View>
       ))}
       <Fila a="Productos" b={pesos(productos)} />
-      <Fila a="Despacho" b={pesos(DESPACHO)} />
+      <Fila a="Despacho" b={pesos(envio)} />
       <Fila a="Total" b={pesos(total)} fuerte />
     </Tarjeta>
   );
@@ -193,7 +213,7 @@ export default function Checkout() {
                 {direcciones.map((d) => (
                   <Opcion key={d.id} activa={d.id === elegida} titulo={d.nombre} detalle={d.calle} onPress={() => setElegida(d.id)} />
                 ))}
-                <Pressable accessibilityRole="button" style={e.tactil} onPress={() => setNueva({})}>
+                <Pressable accessibilityRole="button" style={e.tactil} onPress={() => (USAR_API ? router.push('/direccion-form') : setNueva({}))}>
                   <Text style={e.negritaAzul}>+  Agregar nueva dirección</Text>
                 </Pressable>
               </Tarjeta>
@@ -212,26 +232,12 @@ export default function Checkout() {
               </Tarjeta>
               <Tarjeta>
                 <Text style={e.titulo}>Método de pago</Text>
-                <Opcion activa={metodo === 'tarjeta'} titulo="Tarjeta de crédito o débito" onPress={() => setMetodo('tarjeta')} />
-                {metodo === 'tarjeta' && (
-                  <>
-                    <Campo etiqueta="Número de tarjeta" placeholder="•••• •••• •••• XXXX" keyboardType="number-pad" maxLength={23}
-                      value={tarjeta.numero} onChangeText={(numero) => setTarjeta({ ...tarjeta, numero })} />
-                    <Campo etiqueta="Expiración" placeholder="MM/AA" maxLength={5}
-                      value={tarjeta.expira} keyboardType="number-pad"
-                      onChangeText={(v) => {
-                        const n = v.replace(/\D/g, '').slice(0, 4);
-                        setTarjeta({ ...tarjeta, expira: n.length > 2 ? `${n.slice(0, 2)}/${n.slice(2)}` : n });
-                      }} />
-                    <Campo etiqueta="CVV" placeholder="•••" keyboardType="number-pad" maxLength={4} secureTextEntry
-                      value={tarjeta.cvv} onChangeText={(cvv) => setTarjeta({ ...tarjeta, cvv })} />
-                  </>
-                )}
-                <Opcion activa={metodo === 'transferencia'} titulo="Transferencia bancaria (Khipu / Webpay)" onPress={() => setMetodo('transferencia')} />
+                <Text style={e.negrita}>Efectivo</Text>
+                <Text style={e.gris}>Por ahora es el único medio de pago.</Text>
               </Tarjeta>
               {resumen}
               {aviso}
-              <Boton texto={`Pagar ahora (${pesos(total)})`} deshabilitado={enviando} onPress={pagar} />
+              <Boton texto={`Confirmar pedido (${pesos(total)})`} deshabilitado={enviando || !envioListo} onPress={pagar} />
               <Boton texto="Volver a dirección" secundario onPress={() => setPaso(0)} />
             </>
           )}
@@ -239,12 +245,11 @@ export default function Checkout() {
             <Tarjeta>
               <Text style={e.check}>✓</Text>
               <Text style={[e.titulo, e.centro]}>¡Pedido realizado con éxito!</Text>
-              <Text style={[e.gris, e.centro]}>Tu pedido ha sido confirmado. Te enviamos un correo con los detalles de tu compra.</Text>
-              <Text style={[e.negritaAzul, e.centro]}>Número de orden: #{orden.id}</Text>
+              <Text style={[e.gris, e.centro]}>Tu pedido ha sido confirmado. Pagas en efectivo.</Text>
+              <Text style={[e.negritaAzul, e.centro]}>Número de orden: {orden.ids.map((id) => `#${id}`).join(', ')}</Text>
               <Fila a="Fecha" b={formatearFecha(hoyISO())} />
-              <Fila a="Entrega estimada" b={formatearFecha(sumarDias(3))} />
-              <Fila a="Total pagado" b={pesos(orden.total)} />
-              <Boton texto="Ver estado del pedido" onPress={() => salir(`/compras/${orden.id}`)} />
+              <Fila a="Total a pagar" b={pesos(orden.total)} />
+              <Boton texto="Ver estado del pedido" onPress={() => salir(`/compras/${orden.ids[0]}`)} />
               <Boton texto="Volver a la tienda" secundario onPress={() => salir('/')} />
             </Tarjeta>
           )}

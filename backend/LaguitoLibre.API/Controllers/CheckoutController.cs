@@ -1,3 +1,4 @@
+using LaguitoLibre.API.Features;
 using System.Security.Claims;
 using LaguitoLibre.API.DTOs.Checkout;
 using LaguitoLibre.API.Services;
@@ -8,7 +9,7 @@ namespace LaguitoLibre.API.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
-[Authorize(Roles = "cliente")]
+[Authorize(Roles = Roles.Cliente)]
 public class CheckoutController : ControllerBase
 {
     private readonly CheckoutService _checkout;

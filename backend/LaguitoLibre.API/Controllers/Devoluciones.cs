@@ -106,6 +106,8 @@ public class DevolucionesController(AppDbContext db, IConfiguration config) : Co
         if (venta.Fechaventa.AddDays(plazoDias) < DateTime.Now)
             return Conflict(new { error = $"Pasó el plazo de {plazoDias} días para pedir la devolución." });
 
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        await db.Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM venta WHERE idventa = {dto.VentaId} FOR UPDATE", ct);
         // El producto puede estar en varias filas de la compra (por variantes).
         var filas = await db.Compra
             .Where(c => c.VentaId == dto.VentaId && c.ProductoId == dto.ProductoId)
@@ -145,6 +147,7 @@ public class DevolucionesController(AppDbContext db, IConfiguration config) : Co
 
         db.Devolucion.Add(devolucion);
         await db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
 
         var creada = await db.Devolucion.ConDetalle()
             .FirstAsync(d => d.Iddevolucion == devolucion.Iddevolucion, ct);
@@ -190,6 +193,8 @@ public class DevolucionesController(AppDbContext db, IConfiguration config) : Co
     [HttpPut("{id:int}")]
     public async Task<IActionResult> Actualizar(int id, ActualizarDevolucionDto dto, CancellationToken ct)
     {
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        await db.Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM devolucion WHERE iddevolucion = {id} FOR UPDATE", ct);
         var run = User.Run();
         if (run is null) return Unauthorized(RespuestaApi.Fallo("Debes iniciar sesión."));
 
@@ -212,6 +217,7 @@ public class DevolucionesController(AppDbContext db, IConfiguration config) : Co
 
         var fila = devolucion.Devuelve.First();
 
+        await db.Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM venta WHERE idventa = {fila.VentaId} FOR UPDATE", ct);
         var filas = await db.Compra
             .Where(c => c.VentaId == fila.VentaId && c.ProductoId == fila.ProductoId)
             .ToListAsync(ct);
@@ -240,6 +246,7 @@ public class DevolucionesController(AppDbContext db, IConfiguration config) : Co
         devolucion.Cantidad = dto.Cantidad;
         devolucion.Montoreembolso = (int)monto;
         await db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
 
         return Ok(RespuestaApi.Exito("Devolución actualizada.", devolucion.ADto()));
     }
@@ -249,6 +256,8 @@ public class DevolucionesController(AppDbContext db, IConfiguration config) : Co
     [HttpDelete("{id:int}")]
     public async Task<IActionResult> Eliminar(int id, CancellationToken ct)
     {
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        await db.Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM devolucion WHERE iddevolucion = {id} FOR UPDATE", ct);
         var run = User.Run();
         if (run is null) return Unauthorized(RespuestaApi.Fallo("Debes iniciar sesión."));
 
@@ -264,6 +273,7 @@ public class DevolucionesController(AppDbContext db, IConfiguration config) : Co
         db.RemoveRange(devolucion.Devuelve);
         db.Remove(devolucion);
         await db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
 
         return NoContent();
     }
@@ -316,6 +326,8 @@ public class DevolucionesAdminController(AppDbContext db) : ControllerBase
         [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] AprobarDevolucionDto? dto,
         CancellationToken ct)
     {
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        await db.Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM devolucion WHERE iddevolucion = {id} FOR UPDATE", ct);
         var devolucion = await db.Devolucion.ConDetalle()
             .FirstOrDefaultAsync(d => d.Iddevolucion == id, ct);
         if (devolucion is null) return NotFound();
@@ -334,17 +346,23 @@ public class DevolucionesAdminController(AppDbContext db) : ControllerBase
 
         devolucion.Estado = EstadosDevolucion.Aprobada;
 
-        // El trigger trg_aumentar_stock solo corre al insertar en Devuelve (cuando aún está
-        // Pendiente), así que el stock se repone aquí, igual que él: primer inventario del producto.
-        var productoId = devolucion.Devuelve.First().ProductoId;
-        var inventario = await db.Contiene
-            .Where(c => c.ProductoId == productoId)
+        // El trigger no repone al aprobar: se hace aquí, con suma atómica
+        var devuelto = devolucion.Devuelve.First();
+        var variantes = await db.Compra
+            .Where(c => c.VentaId == devuelto.VentaId && c.ProductoId == devuelto.ProductoId)
+            .Select(c => c.VarianteId).Distinct().ToListAsync(ct);
+        var variante = variantes.Count == 1 ? variantes[0] : null;
+        var filaId = await db.Contiene
+            .Where(c => c.ProductoId == devuelto.ProductoId && (variante == null || c.VarianteId == variante))
             .OrderBy(c => c.Idcontiene)
+            .Select(c => (int?)c.Idcontiene)
             .FirstOrDefaultAsync(ct);
-        if (inventario is not null)
-            inventario.Stock += devolucion.Cantidad;
+        if (filaId != null)
+            await db.Contiene.Where(c => c.Idcontiene == filaId)
+                .ExecuteUpdateAsync(x => x.SetProperty(c => c.Stock, c => c.Stock + devolucion.Cantidad), ct);
 
         await db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
 
         return devolucion.ADto();
     }
@@ -353,6 +371,8 @@ public class DevolucionesAdminController(AppDbContext db) : ControllerBase
     [HttpPost("{id:int}/rechazar")]
     public async Task<ActionResult<DevolucionDto>> Rechazar(int id, CancellationToken ct)
     {
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        await db.Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM devolucion WHERE iddevolucion = {id} FOR UPDATE", ct);
         var devolucion = await db.Devolucion.ConDetalle()
             .FirstOrDefaultAsync(d => d.Iddevolucion == id, ct);
         if (devolucion is null) return NotFound();
@@ -362,6 +382,7 @@ public class DevolucionesAdminController(AppDbContext db) : ControllerBase
 
         devolucion.Estado = EstadosDevolucion.Rechazada;
         await db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
 
         return devolucion.ADto();
     }

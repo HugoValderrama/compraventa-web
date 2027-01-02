@@ -112,23 +112,12 @@ _context.Correo.Add(nuevoCorreo);
 _context.Telefono.Add(nuevoTelefono);
 
 // Asignar rol
-if (request.Rol == "Cliente")
-{
-    var cliente = new Cliente
-    {
-        UsuarioId = run
-    };
+// Todos pueden comprar; el emprendedor además puede vender
+_context.Cliente.Add(new Cliente { UsuarioId = run });
 
-    _context.Cliente.Add(cliente);
-}
-else if (request.Rol == "Emprendedor")
+if (request.Rol == "Emprendedor")
 {
-    var emprendedor = new Emprendedor
-    {
-        UsuarioId = run
-    };
-
-    _context.Emprendedor.Add(emprendedor);
+    _context.Emprendedor.Add(new Emprendedor { UsuarioId = run });
 }
 
 // Guardar todos los registros en PostgreSQL
@@ -165,6 +154,7 @@ return CreatedOk(
 );
     }
 [HttpPost("login")]
+[Microsoft.AspNetCore.RateLimiting.EnableRateLimiting("login")]
 public async Task<IActionResult> Login(
     [FromBody] LoginRequest request)
 {
@@ -222,33 +212,32 @@ bool esEmprendedor = await _context.Emprendedor
 bool esCliente = await _context.Cliente
     .AnyAsync(c => c.UsuarioId == run);
 
-string? rol = esAdministrador ? "Administrador"
-    : esEmprendedor ? "Emprendedor"
-    : esCliente ? "Cliente"
-    : null;
+    var roles = new List<string>();
+    if (esAdministrador) roles.Add("Administrador");
+    if (esEmprendedor) roles.Add("Emprendedor");
+    if (esCliente) roles.Add("Cliente");
 
-    if (rol == null)
+    if (roles.Count == 0)
     {
         return Forbidden403("El usuario no tiene un rol asignado en el sistema.");
     }
 
-    // Generar token JWT con el rol encontrado
-    string token = GenerarToken(usuario.Run, rol);
+    string token = GenerarToken(usuario.Run, usuario.Clave, roles);
 
-    // Respuesta exitosa
     return Success(
         new
         {
             run = usuario.Run,
             nombre = usuario.Nombre1,
             apellido = usuario.Apellido1,
-            rol = rol,
-            token = token
+            rol = roles[0],
+            roles,
+            token
         },
         "Inicio de sesión exitoso."
     );
 }
-private string GenerarToken(string run, string rol)
+private string GenerarToken(string run, string claveHash, List<string> roles)
 {
     var jwtKey = _configuration["Jwt:Key"]
         ?? throw new InvalidOperationException(
@@ -264,15 +253,12 @@ private string GenerarToken(string run, string rol)
         SecurityAlgorithms.HmacSha256
     );
 
-    var claims = new[]
+    var claims = new List<Claim>
     {
-        new Claim(ClaimTypes.NameIdentifier, run),
-        new Claim(ClaimTypes.Role, rol),
-        new Claim(
-            JwtRegisteredClaimNames.Jti,
-            Guid.NewGuid().ToString()
-        )
+        new(ClaimTypes.NameIdentifier, run), new(LaguitoLibre.API.Services.HuellaClave.Claim, LaguitoLibre.API.Services.HuellaClave.De(claveHash)),
+        new(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString())
     };
+    claims.AddRange(roles.Select(r => new Claim(ClaimTypes.Role, r)));
 
     var token = new JwtSecurityToken(
         issuer: _configuration["Jwt:Issuer"],

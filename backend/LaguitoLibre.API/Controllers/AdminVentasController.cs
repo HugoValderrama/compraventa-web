@@ -1,3 +1,4 @@
+using LaguitoLibre.API.Features;
 using LaguitoLibre.API.DTOs.Common;
 using LaguitoLibre.API.DTOs.Compras;
 using LaguitoLibre.API.DTOs.Pedidos;
@@ -9,7 +10,7 @@ namespace LaguitoLibre.API.Controllers;
 
 [ApiController]
 [Route("api/admin/ventas")]
-[Authorize(Roles = "administrador")]
+[Authorize(Roles = Roles.Admin)]
 public class AdminVentasController : ControllerBase
 {
     private readonly AdminVentaService _ventas;

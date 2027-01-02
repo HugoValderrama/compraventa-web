@@ -12,12 +12,11 @@ export default function Layout() {
                 ['perfil', 'Perfil', 'person-outline', 'Mi perfil'],
             ]}
             ocultas={[
-                ['editar-perfil', 'Editar perfil'],
                 ['direcciones', 'Mis direcciones'],
-                ['direccion-form', 'Nueva dirección'],
                 ['telefonos', 'Teléfonos'],
                 ['correos', 'Correos'],
                 ['cambiar-contrasena', 'Cambiar contraseña'],
+                ['direccion-form', 'Nueva dirección'],
                 ['checkout', 'Finalizar compra'],
                 ['compras/index', 'Mis compras'],
                 ['compras/[id]', 'Detalle de compra'],
@@ -32,7 +31,6 @@ export default function Layout() {
             ]}
             botones={[
                 ['Lista de deseos', 'heart-outline', '/deseos'],
-                ['Notificaciones', 'notifications-outline', '/notificaciones'],
             ]}
         />
     );

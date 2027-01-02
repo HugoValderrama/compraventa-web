@@ -279,12 +279,10 @@ public async Task<IActionResult> EliminarCategoria(int id)
     {
         await _context.SaveChangesAsync();
     }
+
     catch (DbUpdateException)
     {
-        return StatusCode(
-            500,
-            ApiResponse.Fail("No se pudo eliminar la categoría.")
-        );
+        return ConflictMsg("No se pudo eliminar: la categoría está en uso.");
     }
 
     return Success(

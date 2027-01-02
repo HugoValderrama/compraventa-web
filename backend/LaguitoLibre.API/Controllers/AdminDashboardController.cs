@@ -1,3 +1,4 @@
+using LaguitoLibre.API.Features;
 using LaguitoLibre.API.DTOs.Dashboard;
 using LaguitoLibre.API.Services;
 using Microsoft.AspNetCore.Authorization;
@@ -7,7 +8,7 @@ namespace LaguitoLibre.API.Controllers;
 
 [ApiController]
 [Route("api/admin/dashboard")]
-[Authorize(Roles = "administrador")]
+[Authorize(Roles = Roles.Admin)]
 public class AdminDashboardController : ControllerBase
 {
     private readonly AdminDashboardService _servicio;

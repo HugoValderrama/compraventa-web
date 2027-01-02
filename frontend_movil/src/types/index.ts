@@ -15,6 +15,7 @@ export type Despacho = { tipo: 'retiro' | 'despacho'; direccion?: string; empres
 export type Pedido = {
   id: number; fecha: string; cliente: string; tienda: string; estado: EstadoPedido; items: ItemPedido[]; despacho: Despacho; envio: number;
   medioPago?: string;
+  montos?: { neto: number; iva: number; descuento: number; total: number }; // calculados por la API
   telefonoCliente?: string;
   notaCliente?: string;
   pagado?: boolean; // undefined se trata como pagado

@@ -27,6 +27,8 @@ th,td{text-align:left;padding:8px 6px;border-bottom:1px solid #DDE1E6;font-size:
 <table class="tot">
 <tr><td>Valor neto</td><td class="n">${pesos(r.neto)}</td></tr>
 <tr><td>IVA (19%)</td><td class="n">${pesos(r.iva)}</td></tr>
+${r.descuento > 0 ? `<tr><td>Descuento</td><td class="n">-${pesos(r.descuento)}</td></tr>` : ''}
+${r.rebaja - r.descuento > 1 ? '<tr><td colspan="2"><small>Incluye un descuento aplicado a la venta.</small></td></tr>' : ''}
 <tr><td>Envío</td><td class="n">${pesos(r.envio)}</td></tr>
 <tr class="grande"><td>Total</td><td class="n">${pesos(r.total)}</td></tr>
 <tr><td>Medio de pago</td><td class="n">${esc(p.medioPago ?? 'No informado')}</td></tr>

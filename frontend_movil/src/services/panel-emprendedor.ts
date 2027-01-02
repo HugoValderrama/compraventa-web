@@ -28,20 +28,25 @@ export function formatearPesos(monto: number): string {
     return '$' + redondeado.toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
 }
 
+async function todosLosPedidos(): Promise<any[]> {
+    const todos: any[] = [];
+    for (let pagina = 1; ; pagina++) {
+        const r = await api<any>(`/api/pedidos?pagina=${pagina}&tamano=100`);
+        todos.push(...r.items);
+        if (!r.items.length || todos.length >= r.total) return todos;
+    }
+}
+
 export async function obtenerResumenEmprendedor(
     nombreFallback: string
 ): Promise<ResumenPanelEmprendedor> {
-    const [empresa, pedidosResp, cotizacionesResp, conversaciones] = await Promise.all([
+    const [empresa, itemsPedidos, cotizacionesResp, conversaciones, dashboard, calificaciones] = await Promise.all([
         obtenerMiEmpresa().catch(() => null),
-        api<any>('/api/pedidos?pagina=1&tamano=100').catch(() => null),
+        todosLosPedidos().catch(() => [] as any[]),
         api<any>('/api/cotizaciones-recibidas?estado=Solicitada').catch(() => []),
         obtenerConversaciones().catch(() => []),
+        api<any>('/api/emprendedor/dashboard').catch(() => null), api<any>('/api/emprendedor/calificaciones').catch(() => null),
     ]);
-
-    const itemsPedidos: any[] =
-        pedidosResp?.items ??
-        pedidosResp?.data?.items ??
-        (Array.isArray(pedidosResp) ? pedidosResp : []);
 
     const listaCotizaciones: any[] = Array.isArray(cotizacionesResp)
         ? cotizacionesResp
@@ -56,25 +61,19 @@ export async function obtenerResumenEmprendedor(
     let porPreparar = 0;
 
     for (const p of itemsPedidos) {
-        const estado = String(p?.estadoEnvio ?? p?.estado ?? '').toLowerCase();
-        if (estado === 'recibido' || estado === 'en preparación' || estado === 'en preparacion') {
+        const estado = String(p?.estadoPedido ?? '').toLowerCase();
+        const cancelado = /cancelad|anulad/.test(`${estado} ${p?.estadopago ?? ''}`.toLowerCase());
+
+        if (!cancelado && (estado === 'recibido' || estado === 'en preparación')) {
             porPreparar++;
         }
 
-        const fechaRaw = p?.fecha ?? p?.fechaVenta ?? p?.fechaventa;
-        const fecha = fechaRaw ? new Date(fechaRaw) : null;
-        const esEsteMes =
-            fecha &&
-            !isNaN(fecha.getTime()) &&
-            fecha.getMonth() === mesActual &&
-            fecha.getFullYear() === anioActual;
+        const fecha = new Date(p?.fechaventa);
+        const esEsteMes = fecha.getMonth() === mesActual && fecha.getFullYear() === anioActual;
 
-        const cancelado = estado === 'cancelado';
-        const pagado = p?.pagado !== false;
-
-        if (esEsteMes && !cancelado && pagado) {
+        if (esEsteMes && p?.estadopago === "Pagada") {
             ventasMesCantidad++;
-            ventasMesMonto += Number(p?.total ?? p?.montoTotal ?? 0);
+            ventasMesMonto += Number(p?.totalconiva ?? 0);
         }
     }
 
@@ -91,9 +90,9 @@ export async function obtenerResumenEmprendedor(
         ventasMesCantidad,
         porPreparar,
         cotizacionesNuevas: listaCotizaciones.length,
-        calificacionPromedio: null,
-        calificacionTotal: 0,
-        preguntasPendientes: 0,
+        calificacionPromedio: calificaciones?.promedio ?? null,
+        calificacionTotal: calificaciones?.total ?? 0,
+        preguntasPendientes: Number(dashboard?.preguntasPendientes ?? 0),
         mensajesSinLeer,
     };
 }

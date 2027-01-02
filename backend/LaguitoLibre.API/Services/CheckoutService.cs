@@ -8,7 +8,14 @@ namespace LaguitoLibre.API.Services;
 public class CheckoutService
 {
     private readonly AppDbContext _context;
-    public CheckoutService(AppDbContext context) => _context = context;
+    // Sin pasarela de pago solo se acepta efectivo. "Pagos:Simulados" es solo para pruebas.
+    private readonly bool _pagosSimulados;
+
+    public CheckoutService(AppDbContext context, IConfiguration config)
+    {
+        _context = context;
+        _pagosSimulados = config.GetValue<bool>("Pagos:Simulados");
+    }
 
     private record Linea(Carrito Item, Producto Prod, Contiene? Stock, int PrecioUnit);
 
@@ -44,6 +51,9 @@ public class CheckoutService
     // ---------------------------------------------------------------
     public async Task<ServiceResult<CheckoutResponseDto>> ProcesarCompraAsync(string clienteId, CheckoutRequestDto req)
     {
+        if (!_pagosSimulados && req.Pago?.Tipo != "Efectivo")
+            return ServiceResult<CheckoutResponseDto>.BadRequest("Por ahora solo se acepta pago en efectivo.");
+
         var lineas = await CargarLineasAsync(clienteId);
         if (lineas.Count == 0)
             return ServiceResult<CheckoutResponseDto>.BadRequest("El carrito está vacío.");
@@ -94,7 +104,9 @@ public class CheckoutService
 
             foreach (var grupo in lineas.GroupBy(l => l.Prod.EmprendedorId))
             {
-                var neto = grupo.Sum(l => l.PrecioUnit * l.Item.Cantidad);
+                // Los precios ya incluyen IVA: el neto se saca desde el precio final.
+                var bruto = grupo.Sum(l => l.PrecioUnit * l.Item.Cantidad);
+                var neto = (int)Math.Round(bruto / 1.19m, MidpointRounding.AwayFromZero);
                 var iva = (int)Math.Round(neto * 0.19m, MidpointRounding.AwayFromZero); // igual que el CHECK
                 var descuento = (int)Math.Round((neto + iva) * pct, MidpointRounding.AwayFromZero);
                 var total = neto + iva - descuento;
@@ -143,7 +155,6 @@ public class CheckoutService
                 }
                 await _context.SaveChangesAsync(); // genera Idventa e Idseguimiento
 
-                var stockAntes = grupo.Select(l => (Linea: l, Antes: l.Stock!.Stock)).ToList();
                 foreach (var l in grupo)
                 {
                     _context.Compra.Add(new Compra
@@ -157,26 +168,21 @@ public class CheckoutService
                     _context.Requiere.Add(new Requiere { VentaId = venta.Idventa, DespachoId = despacho.Idseguimiento });
                 await _context.SaveChangesAsync();
 
-                // El stock puede descontarlo un trigger de la BD (trigger 9). Para no descontar dos
-                // veces, se recarga la fila: si el valor no cambio, el trigger no actuo y se descuenta aqui.
-                foreach (var (linea, antes) in stockAntes)
-                {
-                    await _context.Entry(linea.Stock!).ReloadAsync();
-                    if (linea.Stock!.Stock == antes)
-                        linea.Stock.Stock = antes - linea.Item.Cantidad;
-                }
-                await _context.SaveChangesAsync();
+                // El stock lo descuenta el trigger trg_descontar_stock de la base.
+
+                // Un trigger puede rebajar la venta: se responde con lo que quedó en la base.
+                await _context.Entry(venta).ReloadAsync();
 
                 ventasCreadas.Add(new VentaCreadaDto
                 {
                     IdVenta = venta.Idventa,
                     EmprendedorId = grupo.Key,
-                    TotalSinIva = neto,
-                    Iva = iva,
+                    TotalSinIva = venta.Totalsiniva,
+                    Iva = venta.Iva,
                     Descuento = descuento,
-                    TotalConIva = total,
+                    TotalConIva = venta.Totalconiva,
                     CostoEnvio = costoEnvio,
-                    TotalAPagar = total + costoEnvio,
+                    TotalAPagar = venta.Totalconiva + costoEnvio,
                     EstadoPago = venta.Estadopago,
                     EstadoPedido = EstadoPedido.Mostrar(despacho?.Estadoenvio)
                 });
@@ -190,9 +196,9 @@ public class CheckoutService
             });
         }
         catch (DbUpdateException ex)
-        {
+        { Console.Error.WriteLine(ex);
             await tx.RollbackAsync();
-            return ServiceResult<CheckoutResponseDto>.Conflict("No se pudo completar la compra.", ex.InnerException?.Message);
+            return ServiceResult<CheckoutResponseDto>.Conflict("No se pudo completar la compra.");
         }
     }
 
@@ -202,6 +208,9 @@ public class CheckoutService
     public async Task<ServiceResult<CheckoutServicioResponseDto>> ProcesarServicioAsync(
         string clienteId, CheckoutServicioRequestDto req)
     {
+        if (!_pagosSimulados && req.Pago?.Tipo != "Efectivo")
+            return ServiceResult<CheckoutServicioResponseDto>.BadRequest("Por ahora solo se acepta pago en efectivo.");
+
         if (req.Pago == null)
             return ServiceResult<CheckoutServicioResponseDto>.BadRequest("El medio de pago es obligatorio.");
         if (req.Items == null || req.Items.Count == 0)
@@ -262,7 +271,9 @@ public class CheckoutService
             && hoy.DayNumber - cliente.Fechadescuento.Value.DayNumber <= 45)
             pct = cliente.Descuento!.Value;
 
-        var neto = pedidos.Sum(p => servicios[p.ServicioId].Precio * p.Cantidad);
+        // Los precios ya incluyen IVA: el neto se saca desde el precio final.
+        var bruto = pedidos.Sum(p => servicios[p.ServicioId].Precio * p.Cantidad);
+        var neto = (int)Math.Round(bruto / 1.19m, MidpointRounding.AwayFromZero);
         var iva = (int)Math.Round(neto * 0.19m, MidpointRounding.AwayFromZero); // igual que el CHECK
         var descuento = (int)Math.Round((neto + iva) * pct, MidpointRounding.AwayFromZero);
         var total = neto + iva - descuento;
@@ -312,10 +323,10 @@ public class CheckoutService
             });
         }
         catch (DbUpdateException ex)
-        {
+        { Console.Error.WriteLine(ex);
             await tx.RollbackAsync();
             return ServiceResult<CheckoutServicioResponseDto>.Conflict(
-                "No se pudo completar la contratación.", ex.InnerException?.Message);
+                "No se pudo completar la contratación.");
         }
     }
 
