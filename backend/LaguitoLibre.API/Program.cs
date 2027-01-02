@@ -125,6 +125,12 @@ builder.Services.AddRateLimiter(options =>
 var app = builder.Build();
 
 // Después se utiliza.
+// IP y https reales detrás de un proxy (por defecto solo confía en la misma máquina)
+app.UseForwardedHeaders(new ForwardedHeadersOptions
+{
+    ForwardedHeaders = Microsoft.AspNetCore.HttpOverrides.ForwardedHeaders.XForwardedFor
+        | Microsoft.AspNetCore.HttpOverrides.ForwardedHeaders.XForwardedProto
+});
 app.UseExceptionHandler();
 app.UseStatusCodePages();
 
